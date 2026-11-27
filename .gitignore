@@ -1,3 +1,4 @@
+
 # Python
 __pycache__/
 *.pyc
@@ -11,13 +12,19 @@ htmlcov/
 *.egg-info/
 .ipynb_checkpoints/
 
-# Secrets and private data (this repo is PUBLIC)
+# Secrets and private data (PUBLIC REPO)
 .env
+.env.*
+!.env.example
 .streamlit/secrets.toml
+
 data/college/*
 !data/college/.gitkeep
 !data/college/README.md
+
 data/bdg2_raw/
+
+# Excel files
 *.xlsx
 *.xls
 !data/templates/*.xlsx
@@ -25,3 +32,12 @@ data/bdg2_raw/
 # Large generated files
 *.mp4
 *.zip
+
+# Operating system files
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# IDE
+.vscode/
+.idea/
