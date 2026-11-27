@@ -1,0 +1,27 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.hypothesis/
+.coverage
+htmlcov/
+*.egg-info/
+.ipynb_checkpoints/
+
+# Secrets and private data (this repo is PUBLIC)
+.env
+.streamlit/secrets.toml
+data/college/*
+!data/college/.gitkeep
+!data/college/README.md
+data/bdg2_raw/
+*.xlsx
+*.xls
+!data/templates/*.xlsx
+
+# Large generated files
+*.mp4
+*.zip

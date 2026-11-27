@@ -1,0 +1,16 @@
+# Core. After installing locally, pin versions with `pip freeze` (Streamlit Community Cloud reads this file).
+pandas
+numpy
+scipy
+pyarrow
+duckdb
+pandera[pandas]
+pydantic>=2
+pyyaml
+networkx
+pvlib
+streamlit
+plotly
+matplotlib
+reportlab
+openpyxl
