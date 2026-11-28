@@ -1,0 +1,44 @@
+{
+    "building": {
+      "name": "Example college building (assumed)",
+      "floor_area_m2": 6000,
+      "location": {"lat": 18.52, "lon": 73.86}
+    },
+    "tariff_file": "data/tariff.example.yaml",
+    "emissions_factor_kg_per_kwh": 0.82,
+    "emissions_factor_assumed": true,
+    "solar": {
+      "capacity_kwp": 50, "tilt_deg": 18, "azimuth_deg": 180,
+      "install_year": 2022, "assumed": true
+    },
+    "nodes": [
+      {"id": "grid", "type": "utility"},
+      {"id": "tx1", "type": "transformer", "parent": "grid", "rating_kva": 250, "assumed": true},
+      {"id": "main", "type": "panel", "parent": "tx1", "rating_kva": 200, "assumed": true},
+      {"id": "solar1", "type": "solar", "parent": "main", "capacity_kwp": 50, "assumed": true},
+  
+      {"id": "blockA", "type": "panel", "parent": "main", "rating_kva": 60, "assumed": true},
+      {"id": "blockA_lights", "type": "load", "parent": "blockA", "load_type": "lighting",
+       "count": 120, "rating_w": 36, "hours_per_day": 8, "days_per_week": 6, "assumed": true},
+      {"id": "blockA_fans", "type": "load", "parent": "blockA", "load_type": "fans",
+       "count": 80, "rating_w": 75, "hours_per_day": 8, "days_per_week": 6, "assumed": true},
+  
+      {"id": "blockB", "type": "panel", "parent": "main", "rating_kva": 50, "assumed": true},
+      {"id": "blockB_ac", "type": "load", "parent": "blockB", "load_type": "ac",
+       "count": 10, "rating_w": 1800, "hours_per_day": 6, "days_per_week": 6, "assumed": true},
+      {"id": "blockB_lights", "type": "load", "parent": "blockB", "load_type": "lighting",
+       "count": 90, "rating_w": 36, "hours_per_day": 8, "days_per_week": 6, "assumed": true},
+  
+      {"id": "lab", "type": "panel", "parent": "main", "rating_kva": 40, "assumed": true},
+      {"id": "lab_computers", "type": "load", "parent": "lab", "load_type": "computers",
+       "count": 60, "rating_w": 150, "hours_per_day": 7, "days_per_week": 6, "assumed": true},
+      {"id": "lab_equipment", "type": "load", "parent": "lab", "load_type": "lab",
+       "count": 15, "rating_w": 500, "hours_per_day": 4, "days_per_week": 5, "assumed": true},
+  
+      {"id": "admin", "type": "panel", "parent": "main", "rating_kva": 30, "assumed": true},
+      {"id": "admin_lights", "type": "load", "parent": "admin", "load_type": "lighting",
+       "count": 50, "rating_w": 36, "hours_per_day": 9, "days_per_week": 6, "assumed": true},
+      {"id": "admin_other", "type": "load", "parent": "admin", "load_type": "other",
+       "count": 20, "rating_w": 100, "hours_per_day": 8, "days_per_week": 6, "assumed": true}
+    ]
+  }
