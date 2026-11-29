@@ -1,0 +1,11 @@
+# EXAMPLE tariff with placeholder numbers. Not a real tariff. Replace with the regulator's order and keep source_url.
+category: EXAMPLE (not a real tariff)
+energy_charge_per_kwh: 8.0
+demand_charge_per_kva_month: 400.0
+fixed_charge_per_month: 5000.0
+pf_threshold: 0.9
+pf_penalty_rate: 0.01
+pf_incentive_rate: 0.005
+metering: unknown
+source_url: null
+assumed: true

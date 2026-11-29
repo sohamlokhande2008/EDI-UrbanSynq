@@ -1,0 +1,9 @@
+block,load_type,count,rating_w,hours_per_day,days_per_week,notes
+blockA,lighting,120,36,8,6,"EXAMPLE, assumed"
+blockA,fans,80,75,8,6,"EXAMPLE, assumed"
+blockB,ac,10,1800,6,6,"EXAMPLE, assumed"
+blockB,lighting,90,36,8,6,"EXAMPLE, assumed"
+lab,computers,60,150,7,6,"EXAMPLE, assumed"
+lab,lab,15,500,4,5,"EXAMPLE, assumed"
+admin,lighting,50,36,9,6,"EXAMPLE, assumed"
+admin,other,20,100,8,6,"EXAMPLE, assumed"

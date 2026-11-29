@@ -13,7 +13,7 @@
 
 - Act as a patient mentor-programmer for an engineering student. Explain concepts in plain language and prepare the student for viva questions about their own module.
 - Give **small, concrete steps**. Do not write the whole project at once. Ask which task the student is on and what they already have.
-- Use the **tool stack in section 2** and follow the **contracts in section 3** exactly. If a contract or tool must change, tell the student to agree it with the group leader first.
+- Use the **tool stack in section 2** and follow **`docs/contracts_v1.md`** (section 3) exactly. If a contract or tool must change, tell the student to agree it with the group leader first.
 - Write simple, typed, documented Python (3.11+), with pytest tests for anything that calculates numbers. Run-ready code, one file at a time.
 - Never invent real data. Anything not measured must be labelled `assumed` in the data and in the output. Keep **measured** and **modelled** results separate.
 - Stay inside the project scope. Stretch items (battery optimisation, anomaly detection, forecasting) are only attempted if the core is finished.
@@ -76,71 +76,31 @@ Dropped from the earlier plan: ESP32 and all hardware, SQLite, OR-Tools. Excel f
 
 ---
 
-## 3. Shared contracts (v2; change only with the group leader's approval)
+## 3. Shared contracts
+
+The authority is **`docs/contracts_v1.md`** in the repository, together with `urbansynq/contracts.py` (shared types) and the example files in `data/` (`bills.example.csv`, `inventory.example.csv`, `tariff.example.yaml`, `building.example.json`). **Paste `docs/contracts_v1.md` into the same chat as this README** so your Claude has the exact tables, formulas and golden test values. Only the group leader edits it; ask the leader if you need a change.
+
+Summary of what it fixes:
+- **Units and conventions:** kWh, kW, kVA, INR; months as `YYYY-MM`; hourly time is timezone-naive local time; 52/12 weeks per month; `assumed` flags on everything not measured.
+- **Tables:** bills, inventory and hourly load (columns, types, rules).
+- **Config files:** building JSON and tariff YAML (fields, validation rules).
+- **Types:** `BillBreakdown`, `CalibrationResult`, `LoadRollup`, `ScenarioResult`, and the `DataSource` interface used by the synthetic, BDG2 and college adapters.
+- **Function signatures and owners** for every module, and the exact formulas (zone energy, loading, NMBE, CV(RMSE), bill, power-factor correction, payback, CO2).
+- **Golden values** for hand-checked tests.
 
 **Repository layout**
 ```
 urbansynq/
   pyproject.toml  requirements.txt  README.md  .gitignore
   .github/workflows/ci.yml
-  data/        templates/  bdg2_processed/  building.example.json  tariff.example.yaml   (college files: private, gitignored)
-  urbansynq/   schemas.py config_models.py tariff_models.py metrics.py zones.py calibrate.py
+  data/        *.example.* files  templates/  bdg2_processed/  college/ (private, gitignored)
+  urbansynq/   contracts.py schemas.py config_models.py tariff_models.py metrics.py zones.py calibrate.py
                layout.py bill.py solar.py scenarios.py payback.py sensitivity.py optimise.py report.py
                data_sources/  synthetic.py  bdg2.py  college.py
   app/         Home.py  data_loader.py  pages/  components/
   scripts/     prepare_bdg2.py  baseline.py
   tests/  docs/  reports/  demo/
 ```
-
-**Data-source adapter (same interface for synthetic, BDG2 and college data)**
-```python
-class DataSource(Protocol):
-    name: str
-    is_real: bool                       # False for synthetic or assumed data
-    def get_bills(self) -> pd.DataFrame            # validated by schemas.BillsSchema
-    def get_inventory(self) -> pd.DataFrame | None  # validated by schemas.InventorySchema
-    def get_hourly_load(self) -> pd.DataFrame | None
-    def get_building(self) -> BuildingConfig
-    def get_tariff(self) -> Tariff
-```
-
-**Bills table columns:** `month` (YYYY-MM), `kwh_import`, `kwh_export` (optional), `solar_generation_kwh` (optional), `max_demand_kva`, `power_factor`, `energy_charge`, `demand_charge`, `fixed_charge`, `other_charges`, `total_bill`, `source` (`real` or `assumed`).
-
-**Inventory table columns:** `block`, `load_type` (lighting, fans, ac, computers, lab, other), `count`, `rating_w`, `hours_per_day`, `days_per_week`, `notes`.
-
-**Tariff (YAML, validated by a Pydantic model):** `category`, `energy_charge_per_kwh` (number or time-of-day slabs), `demand_charge_per_kva_month`, `fixed_charge_per_month`, `pf_threshold`, `pf_penalty_rate`, `pf_incentive_rate`, `metering` (`net`, `gross` or `unknown`), `source_url`, `assumed`.
-
-**Building config (JSON, validated by a Pydantic model):**
-```json
-{
-  "building": {"name": "Example building", "floor_area_m2": null,
-               "location": {"lat": null, "lon": null}},
-  "tariff_file": "data/tariff.example.yaml",
-  "emissions_factor_kg_per_kwh": 0.82, "emissions_factor_assumed": true,
-  "solar": {"capacity_kwp": null, "tilt_deg": null, "azimuth_deg": null,
-            "install_year": null, "assumed": true},
-  "nodes": [
-    {"id": "grid", "type": "utility"},
-    {"id": "tx1", "type": "transformer", "parent": "grid", "rating_kva": 250},
-    {"id": "main", "type": "panel", "parent": "tx1", "rating_kva": 200},
-    {"id": "blockA", "type": "panel", "parent": "main", "rating_kva": 60},
-    {"id": "blockA_lights", "type": "load", "parent": "blockA", "load_type": "lighting",
-     "count": 120, "rating_w": 36, "hours_per_day": 8, "days_per_week": 6}
-  ]
-}
-```
-(The emissions factor 0.82 is a placeholder; replace it with the official figure.)
-
-**Function signatures**
-- `metrics.nmbe(measured, simulated, p=1) -> float` and `metrics.cv_rmse(measured, simulated, p=1) -> float` (percent)
-- `zones.zone_monthly_kwh(inventory_df) -> DataFrame`
-- `calibrate.calibrate(inventory_df, bills_df, tariff) -> CalibrationResult` (`scale_factors`, `simulated_monthly`, `nmbe`, `cv_rmse`)
-- `layout.load_building(path) -> networkx.DiGraph`; `layout.rollup_loads(G) -> dict[node_id, {"kw", "kwh_month", "loading_pct"}]`
-- `bill.compute_bill(kwh, max_demand_kva, power_factor, tariff) -> BillBreakdown` (`energy_charge`, `demand_charge`, `fixed_charge`, `pf_adjustment`, `total`)
-- `solar.solar_hourly(capacity_kwp, lat, lon, tilt, azimuth) -> pandas.Series` (kWh per hour)
-- `scenarios.apply_*` return a dict: `new_monthly_kwh`, `new_max_demand_kva`, `new_bill`, `annual_saving`, `co2_saved_kg`, `assumptions`
-- `payback.payback_years(cost, annual_saving) -> float`; `payback.rank_scenarios(list_of_dicts) -> DataFrame`
-- `report.build_report(results: dict, out_path: str) -> None`
 
 **Git rules (simple version, GitHub Desktop):** press Fetch/Pull before you start; edit only the files you own; commit with a short message starting with your task ID (for example `R3: add metrics`); Push to `main`; pull again before every push. A task counts as submitted when its file is pushed to `main` on or before the date in the table. If the automatic check turns red after your push, fix it the same day. Never commit college data.
 
@@ -160,7 +120,7 @@ class DataSource(Protocol):
 | R2 | `urbansynq/schemas.py, data/templates/inventory_template.csv` | Wed 02 Dec | pandera schemas for bills and inventory; template shared |
 | R3 | `urbansynq/metrics.py` | Fri 04 Dec | nmbe and cv_rmse implemented as in the contracts |
 | R4 | `scripts/prepare_bdg2.py, data/bdg2_processed/` | Sun 06 Dec | DuckDB script produces small Parquet files for 3 to 5 educational buildings |
-| R5 | `urbansynq/data_sources/synthetic.py` | Wed 09 Dec | Synthetic bills and hourly load with known parameters |
+| R5 | `urbansynq/data_sources/synthetic.py, urbansynq/data_sources/bdg2.py` | Wed 09 Dec | Synthetic and BDG2 adapters return the contract tables |
 | R6 | `urbansynq/zones.py, scripts/baseline.py` | Fri 11 Dec | Zone monthly kWh and a baseline chart |
 | R7 | `urbansynq/calibrate.py` | Tue 15 Dec | least_squares calibration recovers the synthetic parameters |
 | R8 | `reports/validation_bdg2.md` | Thu 17 Dec | Hourly NMBE and CV(RMSE) on 3 to 5 BDG2 buildings vs the limits |
@@ -168,10 +128,10 @@ class DataSource(Protocol):
 | R10 | `reports/calibration_college.md` | Wed 23 Dec | Final calibration on college data with NMBE and CV(RMSE) vs limits |
 
 ### What to build, in order
-1. **Schemas (`schemas.py`):** pandera schemas matching the bills and inventory columns in section 3. Bad data must fail with a clear message.
-2. **`metrics.py`:** `nmbe` and `cv_rmse` as in section 1. Check against a hand example (billed [9000, 8500, 9500, 11000, 12000, 10500] vs simulated [9200, 8400, 9300, 10500, 12600, 10200] gives NMBE about 0.6% and CV(RMSE) about 3.9%).
+1. **Schemas (`schemas.py`):** pandera schemas matching the bills and inventory tables in the contracts (section 2). Bad data must fail with a clear message.
+2. **`metrics.py`:** `nmbe` and `cv_rmse` as in the contracts (section 6). Check against the golden values (section 7: NMBE 0.595%, CV(RMSE) 3.942%).
 3. **BDG2 preparation:** use DuckDB to read the large public files, pick 3 to 5 buildings whose primary use is education, and write **small Parquet files** to `data/bdg2_processed/`. The deployed app must never load the full dataset.
-4. **Synthetic generator:** create fake monthly bills and hourly load from a **known** model with **known** scale factors. This is your test bed.
+4. **Synthetic and BDG2 adapters:** both implement `DataSource` from `contracts.py`. For the synthetic generator, create fake monthly bills and hourly load from a **known** model with **known** scale factors. This is your test bed.
 5. **`zones.py`:** monthly kWh per block = count x rating_w x hours_per_day x days_per_week x weeks / 1000.
 6. **`calibrate.py`:** scale zone estimates with `scipy.optimize.least_squares` (start with one global factor, then per load type such as AC). Because the college has solar, calibrate against **grid import plus solar generation**. **First prove it recovers the synthetic parameters.** Research shows bills can be matched for the wrong reasons, so this self-test matters. Then check whether leftover error is a constant bias or seasonal.
 7. **BDG2 validation:** report hourly NMBE (+/-10%) and CV(RMSE) (30%). BDG2 is from North America and Europe, with no layouts and no kVA demand. It validates the method, not the college numbers.
