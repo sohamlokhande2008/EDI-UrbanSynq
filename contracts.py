@@ -6,7 +6,7 @@ docs/contracts_v1.md and the team READMEs if you do.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Literal, Protocol
+from typing import TYPE_CHECKING, Literal, Protocol, TypedDict
 
 if TYPE_CHECKING:  # these modules are written by teammates
     import pandas as pd
@@ -20,7 +20,7 @@ Source = Literal["real", "assumed"]
 Metering = Literal["net", "gross", "unknown"]
 
 LOAD_TYPES = ("lighting", "fans", "ac", "computers", "lab", "other")
-NODE_TYPES = ("utility", "transformer", "panel", "load")
+NODE_TYPES = ("utility", "transformer", "panel", "solar", "load")
 SCENARIO_NAMES = (
     "existing_solar",
     "self_consumption",
@@ -61,15 +61,13 @@ class CalibrationResult:
     notes: str = ""
 
 
-@dataclass(frozen=True)
-class LoadRollup:
-    """Per-node result of layout.rollup_loads(); one per node id."""
+class LoadRollup(TypedDict):
+    """Per-node entry of layout.rollup_loads(); the result is dict[node_id, LoadRollup]."""
 
-    kw: float  # connected load
+    kw: float  # connected load below the node
     kwh_month: float
-    demand_kva: float  # kw * diversity_factor / assumed_power_factor
-    loading_pct: float  # demand_kva / rating_kva * 100 (NaN if no rating)
-    over_rating: bool  # loading_pct > 100
+    loading_pct: float | None  # demand / rating * 100; None if the node has no rating
+    overloaded: bool  # loading_pct > 100
 
 
 @dataclass(frozen=True)
