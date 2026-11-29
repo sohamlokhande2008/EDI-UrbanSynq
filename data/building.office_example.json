@@ -1,0 +1,48 @@
+{
+    "building": {
+      "name": "Example office building (assumed)",
+      "floor_area_m2": 4500,
+      "location": {"lat": 19.07, "lon": 72.88}
+    },
+    "tariff_file": "data/tariff.example.yaml",
+    "emissions_factor_kg_per_kwh": 0.82,
+    "emissions_factor_assumed": true,
+    "nodes": [
+      {"id": "grid", "type": "utility"},
+      {"id": "tx1", "type": "transformer", "parent": "grid", "rating_kva": 400, "assumed": true},
+      {"id": "main", "type": "panel", "parent": "tx1", "rating_kva": 350, "assumed": true},
+  
+      {"id": "lifts", "type": "load", "parent": "main", "load_type": "other",
+       "count": 2, "rating_w": 7500, "hours_per_day": 2, "days_per_week": 6, "assumed": true},
+  
+      {"id": "floor1", "type": "panel", "parent": "main", "rating_kva": 100, "assumed": true},
+      {"id": "floor1_lights", "type": "load", "parent": "floor1", "load_type": "lighting",
+       "count": 150, "rating_w": 18, "hours_per_day": 10, "days_per_week": 6, "assumed": true},
+      {"id": "floor1_computers", "type": "load", "parent": "floor1", "load_type": "computers",
+       "count": 120, "rating_w": 120, "hours_per_day": 9, "days_per_week": 6, "assumed": true},
+      {"id": "floor1_ac_board", "type": "panel", "parent": "floor1", "rating_kva": 60, "assumed": true},
+      {"id": "floor1_ac", "type": "load", "parent": "floor1_ac_board", "load_type": "ac",
+       "count": 12, "rating_w": 1500, "hours_per_day": 8, "days_per_week": 6, "assumed": true},
+  
+      {"id": "floor2", "type": "panel", "parent": "main", "rating_kva": 100, "assumed": true},
+      {"id": "floor2_lights", "type": "load", "parent": "floor2", "load_type": "lighting",
+       "count": 150, "rating_w": 18, "hours_per_day": 10, "days_per_week": 6, "assumed": true},
+      {"id": "floor2_computers", "type": "load", "parent": "floor2", "load_type": "computers",
+       "count": 120, "rating_w": 120, "hours_per_day": 9, "days_per_week": 6, "assumed": true},
+      {"id": "floor2_ac_board", "type": "panel", "parent": "floor2", "rating_kva": 60, "assumed": true},
+      {"id": "floor2_ac", "type": "load", "parent": "floor2_ac_board", "load_type": "ac",
+       "count": 12, "rating_w": 1500, "hours_per_day": 8, "days_per_week": 6, "assumed": true},
+  
+      {"id": "server_room", "type": "panel", "parent": "main", "rating_kva": 40, "assumed": true},
+      {"id": "server_racks", "type": "load", "parent": "server_room", "load_type": "other",
+       "count": 10, "rating_w": 2000, "hours_per_day": 24, "days_per_week": 7, "assumed": true},
+      {"id": "server_cooling", "type": "load", "parent": "server_room", "load_type": "ac",
+       "count": 4, "rating_w": 3500, "hours_per_day": 24, "days_per_week": 7, "assumed": true},
+  
+      {"id": "canteen", "type": "panel", "parent": "main", "rating_kva": 30, "assumed": true},
+      {"id": "canteen_kitchen", "type": "load", "parent": "canteen", "load_type": "other",
+       "count": 8, "rating_w": 2500, "hours_per_day": 6, "days_per_week": 6, "assumed": true},
+      {"id": "canteen_lights", "type": "load", "parent": "canteen", "load_type": "lighting",
+       "count": 30, "rating_w": 18, "hours_per_day": 8, "days_per_week": 6, "assumed": true}
+    ]
+  }

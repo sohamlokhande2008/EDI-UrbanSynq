@@ -1,16 +1,22 @@
-# Core. After installing locally, pin versions with `pip freeze` (Streamlit Community Cloud reads this file).
+# Streamlit Community Cloud reads this file from the repo root.
+# TODO (P1): after `pip install -r requirements.txt` works, run `pip freeze`
+# and PIN exact versions of these packages (name==x.y.z). Check current versions yourself.
 pandas
 numpy
 scipy
-pyarrow
-duckdb
-pandera[pandas]
-pydantic>=2
+pandera
+pydantic
 pyyaml
 networkx
 pvlib
+duckdb
+pyarrow
 streamlit
 plotly
-matplotlib
 reportlab
-openpyxl
+matplotlib
+# Testing / quality (CI installs these too)
+pytest
+pytest-cov
+hypothesis
+ruff

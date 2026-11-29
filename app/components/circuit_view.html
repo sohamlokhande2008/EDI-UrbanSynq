@@ -1,0 +1,349 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UrbanSynq circuit view</title>
+<style>
+  :root {
+    --bg: #ffffff; --card: #f6f7f9; --text: #1f2328; --muted: #656d76; --wire: #8c959f;
+    --ok: #2da44e; --warn: #bf8700; --high: #d4691f; --over: #cf222e; --none: #8c959f;
+    --selbg: #ddf4ff;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0d1117; --card: #161b22; --text: #e6edf3; --muted: #8b949e; --wire: #6e7681;
+      --ok: #3fb950; --warn: #d29922; --high: #f0883e; --over: #f85149; --none: #6e7681;
+      --selbg: #1c2d41;
+      color-scheme: dark;
+    }
+  }
+  body { margin: 0; padding: 12px; background: var(--bg); color: var(--text);
+         font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+  h1 { font-size: 17px; margin: 0 0 4px; }
+  #note { font-size: 13px; color: var(--muted); margin: 0 0 8px; }
+  .bar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; font-size: 13px; margin: 6px 0 10px; }
+  #totals { font-weight: 600; }
+  .bar label { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); }
+  input[type=number] { width: 90px; padding: 4px 6px; border: 1px solid var(--wire); border-radius: 6px;
+                       background: var(--card); color: var(--text); font-size: 13px; }
+  button { padding: 4px 10px; border: 1px solid var(--wire); border-radius: 6px; background: var(--card);
+           color: var(--text); cursor: pointer; font-size: 13px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; color: var(--muted); margin-bottom: 10px; }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .chip { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
+  .scroll { overflow-x: auto; }
+  svg text { fill: var(--text); }
+  svg .muted { fill: var(--muted); }
+  .panel { margin-top: 12px; padding: 12px 14px; background: var(--card); border: 1px solid var(--wire);
+           border-radius: 8px; font-size: 13px; }
+  .panel[hidden] { display: none; }
+  .panel h2 { font-size: 15px; margin: 0 0 6px; }
+  .panel .stat { margin: 2px 0; }
+  .panel .hint { color: var(--muted); margin-top: 8px; }
+  .row { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 8px; align-items: flex-end; }
+  .row label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--muted); }
+</style>
+</head>
+<body>
+<h1 id="title"></h1>
+<p id="note"></p>
+<div class="bar">
+  <span id="totals"></span>
+  <label>Energy rate (Rs/kWh, assumed) <input id="rate" type="number" min="0" step="0.5"></label>
+  <button id="resetAll" type="button">Reset all changes</button>
+</div>
+<div class="legend" id="legend"></div>
+<div class="scroll"><svg id="diagram" role="img" aria-label="Single-line diagram of the building"></svg></div>
+
+<div class="panel" id="panel" hidden>
+  <h2 id="pTitle"></h2>
+  <div id="pStats"></div>
+  <div id="pEdit"></div>
+</div>
+
+<script>
+const DATA = __DIAGRAM_DATA__;
+const NS = "http://www.w3.org/2000/svg";
+const S = DATA.settings;
+
+function svgEl(name, attrs, parent) {
+  const e = document.createElementNS(NS, name);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  if (parent) parent.appendChild(e);
+  return e;
+}
+
+// ---- state --------------------------------------------------------------
+const nodes = {}, children = {}, original = {};
+DATA.nodes.forEach(function (n) { nodes[n.id] = n; children[n.id] = []; });
+DATA.nodes.forEach(function (n) {
+  if (n.parent) children[n.parent].push(n.id);
+  if (n.load) original[n.id] = Object.assign({}, n.load);
+});
+
+let rate = S.rate_per_kwh;
+let selected = null;
+let result = {};
+let baseline = null;
+let mismatch = 0;
+
+// ---- calculation (mirrors rollup_loads in layout.py) -----------------------
+function calc() {
+  const out = {};
+  function visit(id) {
+    const n = nodes[id];
+    let kw = 0, kwh = 0;
+    if (n.type === "load") {
+      const l = n.load;
+      kw = l.count * l.rating_w / 1000;
+      kwh = kw * l.hours_per_day * l.days_per_week * S.weeks_per_month;
+    } else if (n.type !== "solar") {
+      children[id].forEach(function (c) { const r = visit(c); kw += r.kw; kwh += r.kwh; });
+    }
+    let pct = null;
+    if (n.rating_kva) pct = kw * S.diversity / S.power_factor / n.rating_kva * 100;
+    out[id] = { kw: kw, kwh: kwh, pct: pct, over: pct !== null && pct > 100 };
+    return out[id];
+  }
+  visit(DATA.root);
+  return out;
+}
+
+// ---- helpers ---------------------------------------------------------------
+function fmt0(v) { return Math.round(v).toLocaleString("en-IN"); }
+function fmt1(v) { return v.toFixed(1); }
+
+function colorFor(r) {
+  if (r.pct === null) return "var(--none)";
+  if (r.over) return "var(--over)";
+  if (r.pct >= 80) return "var(--high)";
+  if (r.pct >= 50) return "var(--warn)";
+  return "var(--ok)";
+}
+
+function boxLines(n, r) {
+  const e = fmt1(r.kw) + " kW \u00b7 " + fmt0(r.kwh) + " kWh/month";
+  if (n.type === "utility") return [n.id, e, "grid connection"];
+  if (n.type === "solar") return [n.id, n.capacity_kwp + " kWp", "generation, not in load total"];
+  if (n.type === "load") return [n.id, e, n.load.count + " x " + n.load.rating_w + " W"];
+  const third = r.pct === null ? "no rating" : Math.round(r.pct) + "% of " + n.rating_kva + " kVA";
+  return [n.id, e, third];
+}
+
+// ---- header ----------------------------------------------------------------
+document.getElementById("title").textContent = DATA.title;
+
+const LEGEND = [
+  ["var(--ok)", "under 50%"], ["var(--warn)", "50 to 80%"], ["var(--high)", "80 to 100%"],
+  ["var(--over)", "over 100%"], ["var(--none)", "no rating"]
+];
+const legend = document.getElementById("legend");
+LEGEND.forEach(function (item) {
+  const s = document.createElement("span");
+  const chip = document.createElement("i");
+  chip.className = "chip";
+  chip.style.background = item[0];
+  s.appendChild(chip);
+  s.appendChild(document.createTextNode("loading " + item[1]));
+  legend.appendChild(s);
+});
+
+function updateNote() {
+  const assumedCount = DATA.nodes.filter(function (n) { return n.assumed; }).length;
+  let overCount = 0;
+  DATA.nodes.forEach(function (n) { if (result[n.id].over) overCount++; });
+  let t = assumedCount + " of " + DATA.nodes.length + " nodes are assumed (not verified). Click a box for details; click a load to change it.";
+  if (overCount > 0) t += "  " + overCount + " over rating!";
+  if (mismatch > 0) t += "  Warning: browser and Python totals differ for " + mismatch + " nodes.";
+  document.getElementById("note").textContent = t;
+}
+
+function updateTotals() {
+  const root = result[DATA.root];
+  let t = "Building total: " + fmt1(root.kw) + " kW \u00b7 " + fmt0(root.kwh) + " kWh/month \u00b7 Rs " +
+          fmt0(root.kwh * rate) + "/month (energy charge only)";
+  const diff = root.kwh - baseline.kwh;
+  if (Math.abs(diff) > 0.5) {
+    const sign = diff > 0 ? "+" : "-";
+    t += "  |  change: " + sign + fmt0(Math.abs(diff)) + " kWh, " + sign + "Rs " + fmt0(Math.abs(diff * rate));
+  }
+  document.getElementById("totals").textContent = t;
+}
+
+// ---- diagram ---------------------------------------------------------------
+const svg = document.getElementById("diagram");
+svg.setAttribute("viewBox", "0 0 " + DATA.width + " " + DATA.height);
+svg.style.width = "100%";
+svg.style.maxWidth = DATA.width + "px";
+svg.style.height = "auto";
+
+function draw() {
+  while (svg.firstChild) svg.removeChild(svg.firstChild);
+
+  // wires first, so boxes sit on top
+  DATA.edges.forEach(function (edge) {
+    const p = nodes[edge[0]], c = nodes[edge[1]];
+    const x1 = p.x + DATA.box_w, y1 = p.y + DATA.box_h / 2;
+    const x2 = c.x, y2 = c.y + DATA.box_h / 2;
+    const mid = x1 + (x2 - x1) / 2;
+    const w = svgEl("path", { d: "M" + x1 + " " + y1 + " H" + mid + " V" + y2 + " H" + x2 }, svg);
+    w.style.fill = "none";
+    w.style.stroke = "var(--wire)";
+    w.style.strokeWidth = "1.5";
+  });
+
+  DATA.nodes.forEach(function (n) {
+    const r = result[n.id];
+    const lines = boxLines(n, r);
+    const g = svgEl("g", {}, svg);
+    g.style.cursor = "pointer";
+    g.addEventListener("click", function () { select(n.id); });
+    svgEl("title", {}, g).textContent = n.id + " (" + n.type + "): click for details";
+
+    const box = svgEl("rect", { x: n.x, y: n.y, width: DATA.box_w, height: DATA.box_h, rx: 8 }, g);
+    box.style.fill = n.id === selected ? "var(--selbg)" : "var(--card)";
+    box.style.stroke = colorFor(r);
+    box.style.strokeWidth = n.id === selected ? "4" : "2.5";
+    if (n.type === "solar") box.style.strokeDasharray = "6 4";
+
+    const t1 = svgEl("text", { x: n.x + 12, y: n.y + 19, "font-size": 13, "font-weight": 600 }, g);
+    t1.textContent = lines[0];
+    const t2 = svgEl("text", { x: n.x + 12, y: n.y + 35, "font-size": 11.5 }, g);
+    t2.textContent = lines[1];
+    const t3 = svgEl("text", { x: n.x + 12, y: n.y + 48, "font-size": 11, class: "muted" }, g);
+    t3.textContent = lines[2];
+  });
+}
+
+// ---- detail panel ------------------------------------------------------------
+function addLine(parent, text, cls) {
+  const d = document.createElement("div");
+  d.className = cls || "stat";
+  d.textContent = text;
+  parent.appendChild(d);
+}
+
+function updatePanel() {
+  if (!selected) return;
+  const n = nodes[selected], r = result[selected];
+  const root = result[DATA.root];
+  document.getElementById("pTitle").textContent =
+    n.id + " (" + n.type + ")" + (n.assumed ? " - assumed values" : "");
+
+  const box = document.getElementById("pStats");
+  while (box.firstChild) box.removeChild(box.firstChild);
+
+  if (n.type === "solar") {
+    addLine(box, "Solar capacity: " + n.capacity_kwp + " kWp.");
+    addLine(box, "Generation is not modelled in this view and is not part of the load totals.", "hint");
+    return;
+  }
+  addLine(box, "Connected load below this node: " + fmt1(r.kw) + " kW");
+  addLine(box, "Energy: " + fmt0(r.kwh) + " kWh/month");
+  addLine(box, "Energy cost: Rs " + fmt0(r.kwh * rate) + "/month at Rs " + rate +
+               "/kWh (energy charge only, assumed rate)");
+  if (root.kwh > 0) {
+    addLine(box, "Share of building energy: " + (r.kwh / root.kwh * 100).toFixed(1) + "%");
+  }
+  if (r.pct !== null) {
+    addLine(box, "Loading: " + r.pct.toFixed(0) + "% of " + n.rating_kva + " kVA (diversity " +
+                 S.diversity + ", power factor " + S.power_factor + ", both assumed)" +
+                 (r.over ? "  -  OVER RATING" : ""));
+  }
+}
+
+function field(n, key, label, step, max) {
+  const wrap = document.createElement("label");
+  wrap.appendChild(document.createTextNode(label));
+  const inp = document.createElement("input");
+  inp.type = "number";
+  inp.min = "0";
+  if (max) inp.max = String(max);
+  inp.step = String(step);
+  inp.value = n.load[key];
+  inp.addEventListener("input", function () {
+    let v = parseFloat(inp.value);
+    if (isNaN(v) || v < 0) v = 0;
+    if (max && v > max) v = max;
+    if (key === "count") v = Math.round(v);
+    n.load[key] = v;
+    refresh();
+  });
+  wrap.appendChild(inp);
+  return wrap;
+}
+
+function buildEditor(n) {
+  const box = document.getElementById("pEdit");
+  while (box.firstChild) box.removeChild(box.firstChild);
+
+  if (!n.load) {
+    addLine(box, "Only loads can be edited. Click one of the right-hand boxes to change it.", "hint");
+    return;
+  }
+  addLine(box, "Change this load (" + n.load.load_type + "):", "hint");
+  const row = document.createElement("div");
+  row.className = "row";
+  row.appendChild(field(n, "count", "Count", 1, null));
+  row.appendChild(field(n, "rating_w", "Rating (W)", 1, null));
+  row.appendChild(field(n, "hours_per_day", "Hours per day", 0.5, 24));
+  row.appendChild(field(n, "days_per_week", "Days per week", 1, 7));
+  const reset = document.createElement("button");
+  reset.type = "button";
+  reset.textContent = "Reset this load";
+  reset.addEventListener("click", function () {
+    n.load = Object.assign({}, original[n.id]);
+    buildEditor(n);
+    refresh();
+  });
+  row.appendChild(reset);
+  box.appendChild(row);
+}
+
+function select(id) {
+  selected = id;
+  document.getElementById("panel").hidden = false;
+  buildEditor(nodes[id]);
+  refresh();
+}
+
+// ---- wiring it together -----------------------------------------------------
+function refresh() {
+  result = calc();
+  draw();
+  updateTotals();
+  updateNote();
+  updatePanel();
+}
+
+const rateInput = document.getElementById("rate");
+rateInput.value = rate;
+rateInput.addEventListener("input", function () {
+  const v = parseFloat(rateInput.value);
+  if (!isNaN(v) && v >= 0) {
+    rate = v;
+    updateTotals();
+    updatePanel();
+  }
+});
+
+document.getElementById("resetAll").addEventListener("click", function () {
+  DATA.nodes.forEach(function (n) {
+    if (n.load) n.load = Object.assign({}, original[n.id]);
+  });
+  if (selected) buildEditor(nodes[selected]);
+  refresh();
+});
+
+result = calc();
+baseline = { kw: result[DATA.root].kw, kwh: result[DATA.root].kwh };
+DATA.nodes.forEach(function (n) {
+  const r = result[n.id];
+  if (Math.abs(r.kw - n.py_kw) > 0.01 || Math.abs(r.kwh - n.py_kwh) > 0.5) mismatch++;
+});
+refresh();
+</script>
+</body>
+</html>
