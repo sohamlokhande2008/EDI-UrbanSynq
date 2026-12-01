@@ -1,0 +1,15 @@
+category: "LT Commercial"
+
+energy_charge_per_kwh: 2.50
+demand_charge_per_kva_month: 300.00
+fixed_charge_per_month: 0.00
+
+pf_threshold: 0.90
+pf_penalty_rate: 0.00
+pf_incentive_rate: 0.00
+
+metering: "unknown"
+
+source_url: "https://merc.gov.in/wp-content/uploads/2025/04/Order_EON-I_-Case-No-213-of-2024.pdf"
+
+assumed: true
