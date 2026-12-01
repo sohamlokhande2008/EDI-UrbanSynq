@@ -10,10 +10,10 @@ Group 4, CS-J, EDI Project 1, VIT Pune. Guide: Prof. Harshada Kolekar.
 | Role | Member |
 |---|---|
 | Testing, report and demo (repo, CI, tests, report) | Soham Rajesh Patil |
-| Data and calibration | _name_ |
-| Layout and circuit view | _name_ |
-| What-if simulator | _name_ |
-| Group leader: dashboard and integration | _name_ |
+| Data and calibration | Soham Risbud |
+| Layout and circuit view | Soham Dad |
+| What-if simulator | Soham Mahajan |
+| Group leader: dashboard and integration | Soham Lokhande |
 
 ## Setup
 ```bash
