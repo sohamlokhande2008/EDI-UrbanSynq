@@ -1,0 +1,7 @@
+block,load_type,count,rating_w,hours_per_day,days_per_week,notes
+Block A,lighting,120,36,8,6,EXAMPLE ROW - assumed - replace with real count
+Block A,fans,80,75,8,6,EXAMPLE ROW - assumed - replace with real count
+Block A,ac,10,1500,6,6,EXAMPLE ROW - assumed - replace with real count
+Block A,computers,60,150,7,6,EXAMPLE ROW - assumed - replace with real count
+Block A,lab,5,500,4,5,EXAMPLE ROW - assumed - replace with real count
+Block A,other,4,200,8,6,EXAMPLE ROW - assumed - water cooler or similar

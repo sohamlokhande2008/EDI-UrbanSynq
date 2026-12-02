@@ -1,0 +1,3 @@
+month,kwh_import,kwh_export,solar_generation_kwh,max_demand_kva,power_factor,energy_charge,demand_charge,fixed_charge,other_charges,total_bill,source
+2025-01,9000,,,120,0.95,70000,30000,5000,,105000,assumed
+2025-02,8500,,,118,0.96,66000,29500,5000,,100500,assumed
