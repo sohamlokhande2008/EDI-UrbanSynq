@@ -127,6 +127,15 @@ class BuildingConfig(BaseModel):
                     f"Node '{n.id}' is attached to '{parent}', "
                     "but loads and solar nodes cannot have children"
                 )
+        # 5. the solar nodes in the tree must match the top-level solar block
+        solar_nodes = [n for n in self.nodes if n.type == "solar"]
+        if self.solar is not None and solar_nodes:
+            total = sum(n.capacity_kwp for n in solar_nodes)
+            if abs(total - self.solar.capacity_kwp) > 1e-6:
+                raise ValueError(
+                    f"Solar capacity mismatch: solar nodes total {total:g} kWp "
+                    f"but the 'solar' block says {self.solar.capacity_kwp:g} kWp"
+                )
         return self
 
 
