@@ -1,6 +1,6 @@
 # UrbanSynq: Shared Contracts v1
 
-**Status:** v1, to be locked by the group leader on Tue 1 Dec 2026 (task L1). Reconciled on 29 Nov with the code already in `main` (Dad's `config_models.py` and `layout.py`), so the contract describes what exists.
+**Status:** v1, **locked by the group leader on Thu 3 Dec 2026** (task L1). Reconciled on 29 Nov with the code in `main`; the tariff additions and the validators were added on 3 Dec.
 **Owner:** group leader. **Change policy:** nobody else edits this file. To request a change, message the group leader with the reason. A breaking change raises the version number and the leader updates the team READMEs.
 **Companion files:** `urbansynq/contracts.py` (shared types and constants) and the example files `data/bills.example.csv`, `data/inventory.example.csv`, `data/tariff.example.yaml` and Dad's `data/building.example.json` (everyone codes against these).
 
@@ -52,7 +52,7 @@ Example: `data/bills.example.csv` (12 months, all `assumed`, consistent with the
 
 | Column | Type | Rule |
 |---|---|---|
-| `block` | str | must match a panel `id` in the building config |
+| `block` | str | the panel `id` from the building config, for example `blockA` (not a display name such as "Block A") |
 | `load_type` | str | one of `lighting`, `fans`, `ac`, `computers`, `lab`, `other` (`contracts.LOAD_TYPES`) |
 | `count` | int | >= 0 |
 | `rating_w` | float | > 0, watts per unit |
@@ -119,8 +119,10 @@ Examples: `data/building.example.json` and `data/building.office_example.json` (
 | `metering` | str | - | `net`, `gross` or `unknown` |
 | `source_url` | str or null | - | the regulator's order; required once `assumed` is false |
 | `assumed` | bool | - | true for placeholders |
+| `billing_unit` | str | - | optional, `kWh` (default) or `kVAh`; some orders bill per kVAh |
+| `wheeling_charge_per_unit` | float | INR/unit | optional, default 0; a separate component in some orders |
 
-Example: `data/tariff.example.yaml` (placeholders, **not a real tariff**). Mahajan replaces the numbers with the regulator's order and fills `source_url`.
+Example: `data/tariff.example.yaml` (placeholders, **not a real tariff**). It stays unchanged because the golden tests use it. The regulator's real tariff goes in `data/tariff.regulator.yaml` with `source_url` filled.
 
 ---
 
@@ -144,6 +146,9 @@ Defined in `urbansynq/contracts.py`: `BillBreakdown`, `CalibrationResult`, `Load
 | `payback_years(cost, annual_saving)` | `payback.py` | Mahajan | to float (years; `inf` if the saving is <= 0) |
 | `rank_scenarios(results)` | `payback.py` | Mahajan | `list[ScenarioResult]` to DataFrame sorted by payback |
 | `build_report(results, out_path)` | `report.py` | Patil | dict of results to PDF file |
+| `validate_bills(df)`, `validate_inventory(df)` | `schemas.py` | Risbud | DataFrame to the same DataFrame, or a pandera error that lists every bad row |
+| `load_config(path)` | `config_models.py` | Dad | building JSON path to `BuildingConfig` |
+| `load_tariff(path)` | `tariff_models.py` | Mahajan | tariff YAML path to `Tariff` |
 
 Every function raises `ValueError` with a plain message on bad input, and never returns silently wrong numbers.
 
@@ -216,4 +221,5 @@ Edit only your own files. If you need a change in someone else's file, ask the o
 | Version | Date | Change |
 |---|---|---|
 | v1 draft | 2026-11-28 | First draft |
-| v1 | 2026-11-29 | Reconciled with the code in `main`: solar is a node under its panel; examples live in `data/`; `rollup_loads` returns `overloaded` and takes diversity and power factor as parameters (defaults 0.7 and 0.9, assumed). To be locked by the group leader on 1 Dec |
+| v1 | 2026-11-29 | Reconciled with the code in `main`: solar is a node under its panel; examples live in `data/`; `rollup_loads` returns `overloaded` and takes diversity and power factor as parameters (defaults 0.7 and 0.9, assumed). Locked on 3 Dec |
+| v1 locked | 2026-12-03 | Locked by the group leader. Added the optional tariff fields `billing_unit` and `wheeling_charge_per_unit`; the real tariff goes in `data/tariff.regulator.yaml` and `data/tariff.example.yaml` stays as the test fixture; validators listed in section 5; inventory `block` uses panel ids |
