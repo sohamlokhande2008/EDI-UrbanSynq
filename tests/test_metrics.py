@@ -10,9 +10,7 @@ import math
 import numpy as np
 import pandas as pd
 import pytest
-
 from urbansynq.metrics import cv_rmse, nmbe
-
 
 # ---------- Hand-computed example (the core P3 check) ----------
 
