@@ -21,6 +21,7 @@ htmlcov/
 data/college/*
 !data/college/.gitkeep
 !data/college/README.md
+*college*
 
 data/bdg2_raw/
 

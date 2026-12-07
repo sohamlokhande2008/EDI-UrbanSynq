@@ -29,7 +29,7 @@ ruff check .
 pytest --cov=urbansynq
 ```
 
-## Run the app (once app/Home.py exists)
+## Run the app 
 ```bash
 streamlit run app/Home.py
 ```
