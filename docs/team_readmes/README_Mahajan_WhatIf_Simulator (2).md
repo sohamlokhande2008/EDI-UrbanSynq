@@ -116,7 +116,7 @@ urbansynq/
 ### Tasks and submission dates
 | Task | File(s) to submit | Date | Done looks like |
 |---|---|---|---|
-| M1 | `urbansynq/tariff_models.py, data/tariff.example.yaml (real regulator numbers and source_url)` | Wed 02 Dec | Pydantic tariff model; example file with source link, flagged assumed |
+| M1 | `urbansynq/tariff_models.py, data/tariff.regulator.yaml (real regulator numbers and source_url)` | Wed 02 Dec | Pydantic tariff model; example file with source link, flagged assumed |
 | M2 | `urbansynq/bill.py` | Sat 05 Dec | compute_bill returns the full breakdown |
 | M3 | `urbansynq/solar.py` | Tue 08 Dec | Hourly kWh from pvlib with PVGIS typical-year weather; example notebook |
 | M4 | `urbansynq/scenarios.py (part 1)` | Fri 11 Dec | Existing-solar performance and self-consumption scenarios |
@@ -128,7 +128,7 @@ urbansynq/
 | M10 | `reports/savings_summary.csv` | Thu 24 Dec | Final ranked savings table, labelled modelled |
 
 ### What to build, in order
-1. **Tariff model and file:** Pydantic model for the tariff keys in section 3. Fill the example from a state regulator order and keep the `source_url`. Flag it `assumed` until replaced by the college tariff.
+1. **Tariff model and file:** Pydantic model for the tariff keys in section 3. Fill `data/tariff.regulator.yaml` (not `tariff.example.yaml`, which is a fixed test fixture with golden bill 132,200 and must not change) from the state regulator order and keep the `source_url`. Check kWh vs kVAh and the consumer category. Flag it `assumed` until replaced by the college tariff.
 2. **`bill.compute_bill`:** energy charge (flat or time-of-day), demand charge (max demand kVA x rate), fixed charge and a power-factor adjustment (penalty below the threshold, incentive above, if the tariff has one). Read the rules from the regulator's order; do not assume them. Return a breakdown.
 3. **`solar.solar_hourly`:** hourly kWh from installed kWp with pvlib (ModelChain with PVWatts) and PVGIS typical-year weather. Compare with the inverter export when available.
 4. **Scenarios** (each returns a `ScenarioResult` from `contracts.py`):
@@ -141,7 +141,7 @@ urbansynq/
 5. **Payback and ranking:** `payback_years = cost / annual_saving`. Rank scenarios by payback.
 6. **Sensitivity:** vary tariff +/-10% and solar size; SALib is optional.
 7. **Battery (stretch, 19 Dec):** peak shaving as an LP with CVXPY and HiGHS, only if the core is finished **and** 15 to 30 minute data exists. Otherwise write a short future-work note.
-8. **College run (from 22 Dec):** swap in the real tariff and run scenarios on college data.
+8. **College run (from 22 Dec):** swap in the real tariff (`data/tariff.regulator.yaml`) and run scenarios on college data.
 
 ### Pitfalls
 - Hourly data understates peak demand, so demand-charge savings are estimates. Say so.
