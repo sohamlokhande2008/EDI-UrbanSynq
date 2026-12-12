@@ -29,10 +29,12 @@ ruff check .
 pytest --cov=urbansynq
 ```
 
-## Run the app 
+## Run the app
+From the repo root:
 ```bash
 streamlit run app/Home.py
 ```
+Only the `example` data source works for now; the others show a "not ready yet" message.
 
 ## Honesty rules
 1. Measured and modelled results are always labelled separately.
@@ -45,4 +47,14 @@ Raw college files stay out of this repository (see `.gitignore`).
 The deployed app uses only anonymised or aggregated numbers.
 
 ## Git rules
-One branch per task, pull request into `main`, one reviewer, CI must pass.
+Use GitHub Desktop. Fetch/Pull before you start, edit only the files you own, commit with the task ID in the message (for example `R3: add metrics`), then push to `main`. A task counts as submitted when its file is pushed by its date. If the automatic check turns red after your push, fix it the same day. Never commit college data. Details: `docs/GIT_WORKFLOW.md`.
+
+## Documentation
+| File | What it is |
+|---|---|
+| `docs/contracts_v1.md` | Locked data tables, formulas, function signatures and golden test values (the authority) |
+| `docs/CURRENT_STATUS.md` | What is built, what is pending, open problems |
+| `docs/TECHNICAL_DECISIONS.md` | Why the code is the way it is |
+| `docs/TASK_LOG.md` | Important changes by date |
+| `docs/team_readmes/` | One brief per role |
+| `docs/config_format.md` | Building config format |
