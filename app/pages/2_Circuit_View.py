@@ -18,6 +18,7 @@ ui.data_banner(source)
 
 st.caption(
     "The diagram is drawn from the building config. Click a load to change it and the totals "
-    "above it update. The electricity rate used here is a placeholder until bill.py is ready."
+    "above it update. The electricity rate is a placeholder until bill.py is ready, and the "
+    "diversity factor (0.7) and power factor (0.9) behind the loading numbers are assumed."
 )
 show_circuit(data_loader.building_path(source))
