@@ -23,8 +23,9 @@
          font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
   h1 { font-size: 17px; margin: 0 0 4px; }
   #note { font-size: 13px; color: var(--muted); margin: 0 0 8px; }
-  .bar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; font-size: 13px; margin: 6px 0 10px; }
+  .bar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; font-size: 13px; margin: 6px 0 6px; }
   #totals { font-weight: 600; }
+  #billLine { font-size: 12px; color: var(--muted); margin: 0 0 10px; }
   .bar label { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); }
   input[type=number] { width: 90px; padding: 4px 6px; border: 1px solid var(--wire); border-radius: 6px;
                        background: var(--card); color: var(--text); font-size: 13px; }
@@ -37,9 +38,8 @@
   .scroll { overflow-x: auto; flex: 1 1 560px; min-width: 0; }
   svg text { fill: var(--text); }
   svg .muted { fill: var(--muted); }
-  .panel { flex: 0 0 300px; position: sticky; top: 8px; padding: 12px 14px; background: var(--card); border: 1px solid var(--wire);
-           border-radius: 8px; font-size: 13px; }
-  .panel[hidden] { display: none; }
+  .panel { flex: 0 0 300px; position: sticky; top: 8px; padding: 12px 14px; background: var(--card);
+           border: 1px solid var(--wire); border-radius: 8px; font-size: 13px; }
   .panel h2 { font-size: 15px; margin: 0 0 6px; }
   .panel .stat { margin: 2px 0; }
   .panel .hint { color: var(--muted); margin-top: 8px; }
@@ -52,13 +52,13 @@
 <p id="note"></p>
 <div class="bar">
   <span id="totals"></span>
-  <label>Energy rate (Rs/kWh, assumed) <input id="rate" type="number" min="0" step="0.5"></label>
+  <label id="rateLabel">Energy rate (Rs/kWh, assumed) <input id="rate" type="number" min="0" step="0.5"></label>
   <button id="resetAll" type="button">Reset all changes</button>
 </div>
+<div id="billLine"></div>
 <div class="legend" id="legend"></div>
 <div class="layout">
 <div class="scroll"><svg id="diagram" role="img" aria-label="Single-line diagram of the building"></svg></div>
-
 <div class="panel" id="panel">
   <h2 id="pTitle">Details</h2>
   <div id="pStats"><div class="stat hint">Click any box to see its numbers. Click a load box to change it.</div></div>
@@ -70,6 +70,7 @@
 const DATA = __DIAGRAM_DATA__;
 const NS = "http://www.w3.org/2000/svg";
 const S = DATA.settings;
+const BILL = DATA.bill;   // null when no tariff could be loaded
 
 function svgEl(name, attrs, parent) {
   const e = document.createElementNS(NS, name);
@@ -114,9 +115,31 @@ function calc() {
   return out;
 }
 
+// ---- bill (mirrors compute_bill in bill.py) --------------------------------
+function billFor(kwh, kw) {
+  if (!BILL) return null;
+  const pf = S.power_factor;
+  const demandKva = kw * S.diversity / pf;           // modelled peak demand (assumed factors)
+  const units = BILL.billing_unit === "kVAh" ? kwh / pf : kwh;
+  const energy = units * BILL.unit_rate;
+  const demand = demandKva * BILL.demand_rate;
+  const fixed = BILL.fixed;
+  const step = (pf - BILL.pf_threshold) / 0.01;
+  const pfRate = step < 0 ? BILL.pf_penalty_rate : BILL.pf_incentive_rate;
+  const pfAdj = -pfRate * energy * step;
+  return { energy: energy, demand: demand, fixed: fixed, pf: pfAdj,
+           total: energy + demand + fixed + pfAdj, demandKva: demandKva };
+}
+
+function costPerKwh() {
+  if (!BILL) return rate;
+  return (BILL.billing_unit === "kVAh" ? 1 / S.power_factor : 1) * BILL.unit_rate;
+}
+
 // ---- helpers ---------------------------------------------------------------
 function fmt0(v) { return Math.round(v).toLocaleString("en-IN"); }
 function fmt1(v) { return v.toFixed(1); }
+function fmtSigned(v) { return (v < 0 ? "- Rs " : "+ Rs ") + fmt0(Math.abs(v)); }
 
 function colorFor(r) {
   if (r.pct === null) return "var(--none)";
@@ -137,6 +160,7 @@ function boxLines(n, r) {
 
 // ---- header ----------------------------------------------------------------
 document.getElementById("title").textContent = DATA.title;
+if (BILL) document.getElementById("rateLabel").style.display = "none";
 
 const LEGEND = [
   ["var(--ok)", "under 50%"], ["var(--warn)", "50 to 80%"], ["var(--high)", "80 to 100%"],
@@ -160,19 +184,43 @@ function updateNote() {
   let t = assumedCount + " of " + DATA.nodes.length + " nodes are assumed (not verified). Click a box for details; click a load to change it.";
   if (overCount > 0) t += "  " + overCount + " over rating!";
   if (mismatch > 0) t += "  Warning: browser and Python totals differ for " + mismatch + " nodes.";
+  if (!BILL && DATA.bill_error) t += "  Using a flat placeholder rate (" + DATA.bill_error + ").";
   document.getElementById("note").textContent = t;
 }
 
 function updateTotals() {
   const root = result[DATA.root];
-  let t = "Building total: " + fmt1(root.kw) + " kW \u00b7 " + fmt0(root.kwh) + " kWh/month \u00b7 Rs " +
-          fmt0(root.kwh * rate) + "/month (energy charge only)";
-  const diff = root.kwh - baseline.kwh;
-  if (Math.abs(diff) > 0.5) {
-    const sign = diff > 0 ? "+" : "-";
-    t += "  |  change: " + sign + fmt0(Math.abs(diff)) + " kWh, " + sign + "Rs " + fmt0(Math.abs(diff * rate));
+  let t = "Building total: " + fmt1(root.kw) + " kW \u00b7 " + fmt0(root.kwh) + " kWh/month";
+  if (BILL) {
+    const b = billFor(root.kwh, root.kw);
+    const b0 = billFor(baseline.kwh, baseline.kw);
+    t += " \u00b7 Bill Rs " + fmt0(b.total) + "/month (modelled)";
+    const diff = b.total - b0.total;
+    if (Math.abs(diff) > 0.5) {
+      const sign = diff > 0 ? "+" : "-";
+      t += "  |  change: " + sign + "Rs " + fmt0(Math.abs(diff)) + " per month";
+    }
+  } else {
+    t += " \u00b7 Rs " + fmt0(root.kwh * rate) + "/month (energy charge only)";
+    const diff = root.kwh - baseline.kwh;
+    if (Math.abs(diff) > 0.5) {
+      const sign = diff > 0 ? "+" : "-";
+      t += "  |  change: " + sign + fmt0(Math.abs(diff)) + " kWh, " + sign + "Rs " + fmt0(Math.abs(diff * rate));
+    }
   }
   document.getElementById("totals").textContent = t;
+}
+
+function updateBillLine() {
+  const el = document.getElementById("billLine");
+  if (!BILL) { el.textContent = ""; return; }
+  const root = result[DATA.root];
+  const b = billFor(root.kwh, root.kw);
+  el.textContent = "Bill = energy Rs " + fmt0(b.energy) + " + demand Rs " + fmt0(b.demand) +
+    " (peak " + fmt1(b.demandKva) + " kVA) + fixed Rs " + fmt0(b.fixed) + " " + fmtSigned(b.pf) +
+    " power-factor adjustment. Tariff: " + (BILL.category || "unnamed") +
+    (BILL.assumed ? " (assumed)" : "") + ". Peak demand and power factor are modelled (diversity " +
+    S.diversity + ", power factor " + S.power_factor + ", both assumed).";
 }
 
 // ---- diagram ---------------------------------------------------------------
@@ -243,10 +291,12 @@ function updatePanel() {
     addLine(box, "Generation is not modelled in this view and is not part of the load totals.", "hint");
     return;
   }
+  const per = costPerKwh();
   addLine(box, "Connected load below this node: " + fmt1(r.kw) + " kW");
   addLine(box, "Energy: " + fmt0(r.kwh) + " kWh/month");
-  addLine(box, "Energy cost: Rs " + fmt0(r.kwh * rate) + "/month at Rs " + rate +
-               "/kWh (energy charge only, assumed rate)");
+  addLine(box, "Energy cost: Rs " + fmt0(r.kwh * per) + "/month at Rs " + per.toFixed(2) + "/kWh" +
+               (BILL ? " (energy charge from the tariff; demand and fixed charges are building-level)"
+                     : " (energy charge only, assumed rate)"));
   if (root.kwh > 0) {
     addLine(box, "Share of building energy: " + (r.kwh / root.kwh * 100).toFixed(1) + "%");
   }
@@ -254,6 +304,12 @@ function updatePanel() {
     addLine(box, "Loading: " + r.pct.toFixed(0) + "% of " + n.rating_kva + " kVA (diversity " +
                  S.diversity + ", power factor " + S.power_factor + ", both assumed)" +
                  (r.over ? "  -  OVER RATING" : ""));
+  }
+  if (BILL && selected === DATA.root) {
+    const b = billFor(root.kwh, root.kw);
+    addLine(box, "Monthly bill (modelled): Rs " + fmt0(b.total));
+    addLine(box, "Energy Rs " + fmt0(b.energy) + ", demand Rs " + fmt0(b.demand) + ", fixed Rs " +
+                 fmt0(b.fixed) + ", power-factor " + fmtSigned(b.pf));
   }
 }
 
@@ -307,7 +363,6 @@ function buildEditor(n) {
 
 function select(id) {
   selected = id;
-  document.getElementById("panel").hidden = false;
   buildEditor(nodes[id]);
   refresh();
 }
@@ -317,6 +372,7 @@ function refresh() {
   result = calc();
   draw();
   updateTotals();
+  updateBillLine();
   updateNote();
   updatePanel();
 }
@@ -346,6 +402,10 @@ DATA.nodes.forEach(function (n) {
   const r = result[n.id];
   if (Math.abs(r.kw - n.py_kw) > 0.01 || Math.abs(r.kwh - n.py_kwh) > 0.5) mismatch++;
 });
+if (BILL) {
+  const b = billFor(baseline.kwh, baseline.kw);
+  if (Math.abs(b.total - BILL.py_total) > 1) mismatch++;
+}
 refresh();
 </script>
 </body>
