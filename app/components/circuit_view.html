@@ -33,10 +33,11 @@
   .legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; color: var(--muted); margin-bottom: 10px; }
   .legend span { display: inline-flex; align-items: center; gap: 6px; }
   .chip { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
-  .scroll { overflow-x: auto; }
+  .layout { display: flex; flex-wrap: wrap; gap: 14px; align-items: flex-start; }
+  .scroll { overflow-x: auto; flex: 1 1 560px; min-width: 0; }
   svg text { fill: var(--text); }
   svg .muted { fill: var(--muted); }
-  .panel { margin-top: 12px; padding: 12px 14px; background: var(--card); border: 1px solid var(--wire);
+  .panel { flex: 0 0 300px; position: sticky; top: 8px; padding: 12px 14px; background: var(--card); border: 1px solid var(--wire);
            border-radius: 8px; font-size: 13px; }
   .panel[hidden] { display: none; }
   .panel h2 { font-size: 15px; margin: 0 0 6px; }
@@ -55,12 +56,14 @@
   <button id="resetAll" type="button">Reset all changes</button>
 </div>
 <div class="legend" id="legend"></div>
+<div class="layout">
 <div class="scroll"><svg id="diagram" role="img" aria-label="Single-line diagram of the building"></svg></div>
 
-<div class="panel" id="panel" hidden>
-  <h2 id="pTitle"></h2>
-  <div id="pStats"></div>
+<div class="panel" id="panel">
+  <h2 id="pTitle">Details</h2>
+  <div id="pStats"><div class="stat hint">Click any box to see its numbers. Click a load box to change it.</div></div>
   <div id="pEdit"></div>
+</div>
 </div>
 
 <script>
