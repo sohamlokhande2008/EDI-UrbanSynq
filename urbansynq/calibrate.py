@@ -84,7 +84,9 @@ def calibrate(inventory_df: pd.DataFrame, bills_df: pd.DataFrame, tariff=None,
     measured, notes = measured_consumption(bills_df)
     months = list(measured.index)
     if len(months) < 12:
-        notes.append(f"only {len(months)} months of bills: below the 12 needed for a reliable calibration")
+        notes.append(
+            f"only {len(months)} months of bills: below the 12 needed for a reliable calibration"
+        )
 
     shaped = zone_monthly_by_month(inventory_df, months)  # months x load types
     groups = {g: [lt for lt in lts if lt in shaped.columns]
