@@ -12,7 +12,11 @@ import streamlit as st  # noqa: E402
 from app import data_loader, ui  # noqa: E402
 from app.components.circuit_view import show_circuit  # noqa: E402
 
-ui.setup("Circuit view", "🔌")
+ui.setup(
+    "3D Circuit View",
+    "🧊",
+    subtitle="Interactive 3D electrical single-line diagram with live load rollup",
+)
 source = ui.pick_source()
 ui.data_banner(source)
 

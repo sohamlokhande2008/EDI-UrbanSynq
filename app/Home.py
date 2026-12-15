@@ -12,24 +12,47 @@ import streamlit as st  # noqa: E402
 
 from app import data_loader, ui  # noqa: E402
 
-ui.setup("UrbanSynq")
+ui.setup(
+    "UrbanSynq",
+    subtitle="Interactive Building Energy Modelling, 3D Electrical Topology & Savings Simulator",
+)
 st.write(
     "A configurable platform that turns a building's electricity bills and electrical "
     "layout into a calibrated, interactive model. It shows where energy and money go and "
     "tests savings options such as the existing rooftop solar, power-factor correction "
     "and load shifting."
 )
-st.caption("Group 4, CS-J, EDI Project 1. Dashboard skeleton: pages use placeholder data for now.")
+st.caption("Group 4, CS-J, EDI Project 1.")
 
 st.subheader("How to read the numbers")
 cols = st.columns(len(ui.LEGEND))
+card_styles = {
+    "measured": ("us-card-measured", "#10b981", "#ecfdf5"),
+    "modelled": ("us-card-modelled", "#6366f1", "#eef2ff"),
+    "assumed": ("us-card-assumed", "#f59e0b", "#fffbeb"),
+}
 for col, (name, meaning) in zip(cols, ui.LEGEND.items(), strict=True):
-    col.markdown(f"**{name.capitalize()}**  \n{meaning}")
+    cls, accent, bg = card_styles[name]
+    col.markdown(
+        f'<div class="us-card {cls}">'
+        f'<span class="us-badge" style="background:{accent};color:#fff;">{name}</span>'
+        f'<div style="font-size:0.94rem;">{meaning.capitalize()}</div>'
+        f"</div>",
+        unsafe_allow_html=True,
+    )
 
-st.subheader("Pages")
-st.page_link("pages/1_Baseline.py", label="Baseline: monthly bills and solar", icon="📊")
-st.page_link("pages/2_Circuit_View.py", label="Circuit view: the building's wiring", icon="🔌")
-st.page_link("pages/3_What_If.py", label="What-if: savings scenarios", icon="🔧")
+st.subheader("Explore the Platform")
+p1, p2, p3 = st.columns(3)
+with p1:
+    st.page_link("pages/1_Baseline.py", label="Baseline: monthly bills and solar", icon="📊")
+with p2:
+    st.page_link(
+        "pages/2_Circuit_View.py",
+        label="3D Circuit View: interactive wiring",
+        icon="🧊",
+    )
+with p3:
+    st.page_link("pages/3_What_If.py", label="What-if: savings scenarios", icon="🔧")
 
 st.subheader("Data sources")
 status = pd.DataFrame(
@@ -43,4 +66,4 @@ status = pd.DataFrame(
         for s in data_loader.SOURCES.values()
     ]
 )
-st.dataframe(status, hide_index=True)
+st.dataframe(status, hide_index=True, use_container_width=True)

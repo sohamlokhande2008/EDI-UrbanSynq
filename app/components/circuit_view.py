@@ -154,7 +154,7 @@ def show_circuit(
     if rollup is None:
         rollup = rollup_loads(G)
     data = build_diagram_data(G, rollup, rate_per_kwh)
-    components.html(_html_from_data(data), height=int(data["height"]) + 360, scrolling=True)
+    components.html(_html_from_data(data), height=max(820, int(data["height"]) + 360), scrolling=True)
 
 
 def main(argv: list[str]) -> int:

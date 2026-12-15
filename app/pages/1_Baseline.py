@@ -17,7 +17,11 @@ try:  # zones.py is written by Risbud (R6); the page works without it
 except ImportError:
     zones = None
 
-ui.setup("Baseline", "📊")
+ui.setup(
+    "Baseline",
+    "📊",
+    subtitle="Monthly grid import, rooftop solar generation, and utility billing breakdown",
+)
 source = ui.pick_source()
 ui.data_banner(source)
 
@@ -40,23 +44,39 @@ c3.metric("Solar share of use", f"{solar_share:.0f}%")
 c4.metric("Total bills (INR)", f"{bills['total_bill'].sum():,.0f}")
 
 fig = go.Figure()
-fig.add_bar(x=bills["month"], y=bills["kwh_import"], name="Grid import (kWh)")
-fig.add_bar(x=bills["month"], y=bills["solar_generation_kwh"], name="Solar generation (kWh)")
+fig.add_bar(
+    x=bills["month"],
+    y=bills["kwh_import"],
+    name="Grid import (kWh)",
+    marker_color="#06b6d4",
+)
+fig.add_bar(
+    x=bills["month"],
+    y=bills["solar_generation_kwh"],
+    name="Solar generation (kWh)",
+    marker_color="#f59e0b",
+)
 fig.add_scatter(
     x=bills["month"],
     y=bills["total_bill"],
     name="Total bill (INR)",
     yaxis="y2",
     mode="lines+markers",
+    line={"color": "#ec4899", "width": 3},
+    marker={"size": 8, "color": "#f43f5e", "line": {"width": 1.5, "color": "#ffffff"}},
 )
 fig.update_layout(
     barmode="stack",
-    yaxis={"title": "kWh"},
-    yaxis2={"title": "INR", "overlaying": "y", "side": "right"},
-    legend={"orientation": "h"},
-    margin={"t": 30},
+    template="plotly_dark",
+    paper_bgcolor="rgba(15, 23, 42, 0.92)",
+    plot_bgcolor="rgba(15, 23, 42, 0.72)",
+    yaxis={"title": "kWh", "gridcolor": "rgba(148, 163, 184, 0.18)"},
+    yaxis2={"title": "INR", "overlaying": "y", "side": "right", "showgrid": False},
+    legend={"orientation": "h", "y": 1.08},
+    margin={"t": 45, "l": 20, "r": 20, "b": 20},
+    hovermode="x unified",
 )
-st.plotly_chart(fig)
+st.plotly_chart(fig, use_container_width=True)
 
 st.subheader("Monthly table")
 st.dataframe(bills, hide_index=True)
