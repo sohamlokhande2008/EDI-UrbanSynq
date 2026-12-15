@@ -26,8 +26,12 @@ import json
 import networkx as nx
 import pytest
 
-from urbansynq.layout import load_building, rollup_loads
-
+from urbansynq.layout import (
+    DEFAULT_DIVERSITY,
+    DEFAULT_POWER_FACTOR,
+    load_building,
+    rollup_loads,
+)
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -52,16 +56,16 @@ def _config(nodes: list) -> dict:
         "building": {
             "name": "Test building",
             "floor_area_m2": None,
-            "location": {"lat": None, "lon": None},
+            "location": {"lat": 18.52, "lon": 73.86},
         },
         "tariff_file": "data/tariff.example.yaml",
         "emissions_factor_kg_per_kwh": 0.82,
         "emissions_factor_assumed": True,
         "solar": {
-            "capacity_kwp": None,
-            "tilt_deg": None,
-            "azimuth_deg": None,
-            "install_year": None,
+            "capacity_kwp": 1.0,
+            "tilt_deg": 18.0,
+            "azimuth_deg": 180.0,
+            "install_year": 2026,
             "assumed": True,
         },
         "nodes": nodes,
@@ -175,10 +179,13 @@ def test_kwh_month_is_proportional_to_kw_hours_and_days(rollup):
 # If the owner uses a different power factor, update the expected numbers.
 
 def test_loading_pct_for_panels_and_transformer(rollup):
-    assert rollup["blockA"]["loading_pct"] == pytest.approx(15.0)  # 3 / 20
-    assert rollup["blockB"]["loading_pct"] == pytest.approx(30.0)  # 6 / 20
-    assert rollup["main"]["loading_pct"] == pytest.approx(18.0)    # 9 / 50
-    assert rollup["tx1"]["loading_pct"] == pytest.approx(9.0)      # 9 / 100
+    def loading_pct(kw, rating_kva):
+        return kw * DEFAULT_DIVERSITY / DEFAULT_POWER_FACTOR / rating_kva * 100
+
+    assert rollup["blockA"]["loading_pct"] == pytest.approx(loading_pct(3.0, 20.0))
+    assert rollup["blockB"]["loading_pct"] == pytest.approx(loading_pct(6.0, 20.0))
+    assert rollup["main"]["loading_pct"] == pytest.approx(loading_pct(9.0, 50.0))
+    assert rollup["tx1"]["loading_pct"] == pytest.approx(loading_pct(9.0, 100.0))
 
 
 def test_zero_count_load_adds_nothing(tmp_path):
