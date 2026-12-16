@@ -1,82 +1,84 @@
-"""Tests for urbansynq.metrics: NMBE and CV(RMSE), in percent.
-
-Formulas (ASHRAE Guideline 14), M = measured, S = simulated:
-    NMBE     = sum(M - S) / ((n - p) * mean(M)) * 100
-    CV(RMSE) = sqrt(sum((M - S)^2) / (n - p)) / mean(M) * 100
-"""
-
-import math
-
 import numpy as np
-import pandas as pd
 import pytest
 
-metrics = pytest.importorskip("urbansynq.metrics")  # skipped until metrics.py is pushed
-nmbe, cv_rmse = metrics.nmbe, metrics.cv_rmse
+from urbansynq.metrics import check_ashrae, cv_rmse, nmbe
+
+# Hand example from the README
+BILLED = [9000, 8500, 9500, 11000, 12000, 10500]
+SIMULATED = [9200, 8400, 9300, 10500, 12600, 10200]
 
 
-# ---------- Hand-computed example (the core P3 check) ----------
-
-def test_nmbe_hand_example(hand_example):
-    result = nmbe(hand_example["measured"], hand_example["simulated"], p=hand_example["p"])
-    assert result == pytest.approx(hand_example["nmbe"])  # 14 / (4 * 100) * 100 = 3.5
+def test_nmbe_hand_example():
+    # sum(M - S) = 300, n - p = 5, mean(M) = 10083.33 -> 0.5950 %
+    assert nmbe(BILLED, SIMULATED) == pytest.approx(0.5950, abs=1e-3)
 
 
-def test_cv_rmse_hand_example(hand_example):
-    result = cv_rmse(hand_example["measured"], hand_example["simulated"], p=hand_example["p"])
-    assert result == pytest.approx(hand_example["cv_rmse"])  # sqrt(100 / 4) = 5 -> 5.0
+def test_cv_rmse_hand_example():
+    # sum((M - S)^2) = 790000 -> sqrt(158000) = 397.49 -> 3.942 %
+    assert cv_rmse(BILLED, SIMULATED) == pytest.approx(3.942, abs=1e-3)
 
 
-def test_p_zero_changes_denominator(hand_example):
-    # With p = 0, n - p = 5.
-    # NMBE = 14 / (5 * 100) * 100 = 2.8 ; CV(RMSE) = sqrt(100 / 5) = sqrt(20) -> 4.4721...
-    m, s = hand_example["measured"], hand_example["simulated"]
-    assert nmbe(m, s, p=0) == pytest.approx(2.8)
-    assert cv_rmse(m, s, p=0) == pytest.approx(math.sqrt(20))
+def test_perfect_model_is_zero():
+    assert nmbe(BILLED, BILLED) == 0.0
+    assert cv_rmse(BILLED, BILLED) == 0.0
 
 
-# ---------- Simple sanity cases ----------
-
-def test_perfect_match_gives_zero():
-    m = [10, 20, 30, 40]
-    assert nmbe(m, m) == pytest.approx(0.0)
-    assert cv_rmse(m, m) == pytest.approx(0.0)
-
-
-def test_nmbe_sign_over_prediction_is_negative():
-    # Simulated above measured -> M - S is negative -> NMBE negative.
-    assert nmbe([100, 100, 100], [110, 110, 110]) < 0
+def test_sign_convention_under_prediction_is_positive():
+    sim = [x * 0.9 for x in BILLED]
+    assert nmbe(BILLED, sim) > 0
+    sim = [x * 1.1 for x in BILLED]
+    assert nmbe(BILLED, sim) < 0
 
 
-def test_nmbe_sign_under_prediction_is_positive():
-    assert nmbe([100, 100, 100], [90, 90, 90]) > 0
+def test_scale_invariance():
+    a = nmbe(BILLED, SIMULATED), cv_rmse(BILLED, SIMULATED)
+    k = 7.3
+    b = nmbe(np.array(BILLED) * k, np.array(SIMULATED) * k), cv_rmse(
+        np.array(BILLED) * k, np.array(SIMULATED) * k
+    )
+    assert a == pytest.approx(b)
 
 
-def test_cv_rmse_is_never_negative():
-    assert cv_rmse([100, 100, 100], [110, 90, 120]) >= 0
+def test_cv_rmse_never_negative_random():
+    rng = np.random.default_rng(0)
+    for _ in range(50):
+        m = rng.uniform(1, 100, 24)
+        s = rng.uniform(1, 100, 24)
+        assert cv_rmse(m, s) >= 0
 
 
-def test_accepts_list_numpy_and_pandas(hand_example):
-    m, s = hand_example["measured"], hand_example["simulated"]
-    expected = hand_example["nmbe"]
-    assert nmbe(np.array(m), np.array(s)) == pytest.approx(expected)
-    assert nmbe(pd.Series(m), pd.Series(s)) == pytest.approx(expected)
+def test_p_changes_denominator():
+    # more parameters -> smaller n - p -> larger CV(RMSE)
+    assert cv_rmse(BILLED, SIMULATED, p=2) > cv_rmse(BILLED, SIMULATED, p=1)
 
-
-# ---------- Edge cases ----------
-# NOTE: these assume bad input raises ValueError. Agree this behaviour with
-# whoever owns metrics.py; change or delete these tests if it differs.
 
 def test_length_mismatch_raises():
     with pytest.raises(ValueError):
         nmbe([1, 2, 3], [1, 2])
-    with pytest.raises(ValueError):
-        cv_rmse([1, 2, 3], [1, 2])
 
 
-def test_zero_mean_measured_raises():
-    # mean(M) = 0 would divide by zero.
+def test_nan_raises_not_dropped():
     with pytest.raises(ValueError):
-        nmbe([0, 0, 0], [1, 1, 1])
+        cv_rmse([1, 2, float("nan")], [1, 2, 3])
+
+
+def test_too_few_points_raises():
     with pytest.raises(ValueError):
-        cv_rmse([0, 0, 0], [1, 1, 1])
+        nmbe([5.0], [4.0], p=1)
+
+
+def test_zero_mean_raises():
+    with pytest.raises(ValueError):
+        nmbe([1, -1], [0, 0])
+
+
+def test_check_ashrae_monthly_and_hourly():
+    r = check_ashrae(0.595, 3.942, "monthly")
+    assert r["passes"] is True
+    r = check_ashrae(-6.0, 3.0, "monthly")
+    assert r["nmbe_ok"] is False and r["passes"] is False
+    # same numbers pass at hourly limits
+    assert check_ashrae(-6.0, 20.0, "hourly")["passes"] is True
+    assert check_ashrae(0.0, 31.0, "hourly")["cv_rmse_ok"] is False
+    with pytest.raises(ValueError):
+        check_ashrae(0, 0, "daily")

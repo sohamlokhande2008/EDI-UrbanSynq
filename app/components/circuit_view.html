@@ -3,45 +3,69 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>UrbanSynq circuit view</title>
+<title>UrbanSynq 3D circuit view</title>
 <style>
   :root {
-    --bg: #ffffff; --card: #f6f7f9; --text: #1f2328; --muted: #656d76; --wire: #8c959f;
-    --ok: #2da44e; --warn: #bf8700; --high: #d4691f; --over: #cf222e; --none: #8c959f;
-    --selbg: #ddf4ff;
-    color-scheme: light;
+    --bg: #0b1120; --card: #111c33; --text: #f1f5f9; --muted: #94a3b8; --wire: #475569;
+    --ok: #10b981; --warn: #f59e0b; --high: #f97316; --over: #ef4444; --none: #38bdf8;
+    --solar: #22d3ee; --utility: #818cf8; --selbg: #1e293b;
   }
-  @media (prefers-color-scheme: dark) {
-    :root {
-      --bg: #0d1117; --card: #161b22; --text: #e6edf3; --muted: #8b949e; --wire: #6e7681;
-      --ok: #3fb950; --warn: #d29922; --high: #f0883e; --over: #f85149; --none: #6e7681;
-      --selbg: #1c2d41;
-      color-scheme: dark;
-    }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 14px; background: radial-gradient(circle at top left, #1e1b4b, #0b1120 60%);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   }
-  body { margin: 0; padding: 12px; background: var(--bg); color: var(--text);
-         font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
-  h1 { font-size: 17px; margin: 0 0 4px; }
-  #note { font-size: 13px; color: var(--muted); margin: 0 0 8px; }
-  .bar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; font-size: 13px; margin: 6px 0 6px; }
-  #totals { font-weight: 600; }
+  h1 {
+    font-size: 19px; margin: 0 0 4px; font-weight: 700;
+    background: linear-gradient(90deg, #f8fafc, #5eead4, #a5b4fc);
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+  }
+  #note { font-size: 13px; color: var(--muted); margin: 0 0 10px; }
+  .bar {
+    display: flex; flex-wrap: wrap; gap: 10px; align-items: center; font-size: 13px;
+    margin: 6px 0 6px; padding: 10px 12px; border-radius: 10px;
+    background: rgba(15, 23, 42, 0.72); border: 1px solid rgba(148, 163, 184, 0.22);
+  }
+  #totals { font-weight: 600; color: #5eead4; margin-right: auto; }
   #billLine { font-size: 12px; color: var(--muted); margin: 0 0 10px; }
   .bar label { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); }
-  input[type=number] { width: 90px; padding: 4px 6px; border: 1px solid var(--wire); border-radius: 6px;
-                       background: var(--card); color: var(--text); font-size: 13px; }
-  button { padding: 4px 10px; border: 1px solid var(--wire); border-radius: 6px; background: var(--card);
-           color: var(--text); cursor: pointer; font-size: 13px; }
-  .legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; color: var(--muted); margin-bottom: 10px; }
+  input[type=number] {
+    width: 88px; padding: 5px 7px; border: 1px solid rgba(148, 163, 184, 0.35);
+    border-radius: 6px; background: #0f172a; color: var(--text); font-size: 13px;
+  }
+  button {
+    padding: 5px 11px; border: 1px solid rgba(94, 234, 212, 0.35); border-radius: 7px;
+    background: linear-gradient(135deg, #1e293b, #0f172a); color: #e2e8f0;
+    cursor: pointer; font-size: 12.5px; font-weight: 600; transition: transform 0.1s, border-color 0.15s;
+  }
+  button:hover { border-color: #22d3ee; transform: translateY(-1px); }
+  .legend {
+    display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px;
+    color: var(--muted); margin-bottom: 10px; align-items: center;
+  }
   .legend span { display: inline-flex; align-items: center; gap: 6px; }
   .chip { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
   .layout { display: flex; flex-wrap: wrap; gap: 14px; align-items: flex-start; }
-  .scroll { overflow-x: auto; flex: 1 1 560px; min-width: 0; }
-  svg text { fill: var(--text); }
-  svg .muted { fill: var(--muted); }
-  .panel { flex: 0 0 300px; position: sticky; top: 8px; padding: 12px 14px; background: var(--card);
-           border: 1px solid var(--wire); border-radius: 8px; font-size: 13px; }
-  .panel h2 { font-size: 15px; margin: 0 0 6px; }
-  .panel .stat { margin: 2px 0; }
+  .stage-wrap {
+    position: relative; border-radius: 14px; overflow: hidden; flex: 1 1 560px; min-width: 0;
+    border: 1px solid rgba(99, 102, 241, 0.35);
+    box-shadow: 0 18px 40px rgba(2, 6, 23, 0.65);
+    background: radial-gradient(ellipse at center, #131c36 0%, #070b14 100%);
+  }
+  #scene { display: block; width: 100%; height: 540px; cursor: grab; touch-action: none; }
+  #scene.dragging { cursor: grabbing; }
+  .hud {
+    position: absolute; bottom: 10px; left: 12px; font-size: 11.5px; color: #94a3b8;
+    background: rgba(15, 23, 42, 0.78); padding: 4px 10px; border-radius: 999px;
+    border: 1px solid rgba(148, 163, 184, 0.2); pointer-events: none;
+  }
+  .panel {
+    flex: 0 0 300px; position: sticky; top: 8px; padding: 14px 16px; background: rgba(17, 28, 51, 0.92);
+    border: 1px solid rgba(56, 189, 248, 0.35); border-radius: 12px; font-size: 13px;
+  }
+  .panel h2 { font-size: 15px; margin: 0 0 6px; color: #38bdf8; }
+  .panel .stat { margin: 3px 0; }
   .panel .hint { color: var(--muted); margin-top: 8px; }
   .row { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 8px; align-items: flex-end; }
   .row label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--muted); }
@@ -53,33 +77,32 @@
 <div class="bar">
   <span id="totals"></span>
   <label id="rateLabel">Energy rate (Rs/kWh, assumed) <input id="rate" type="number" min="0" step="0.5"></label>
+  <button id="camIso" type="button">Isometric 3D</button>
+  <button id="camTop" type="button">Top View</button>
+  <button id="camFront" type="button">Front</button>
+  <button id="toggleFlow" type="button">Pause Flow</button>
   <button id="resetAll" type="button">Reset all changes</button>
 </div>
 <div id="billLine"></div>
 <div class="legend" id="legend"></div>
 <div class="layout">
-<div class="scroll"><svg id="diagram" role="img" aria-label="Single-line diagram of the building"></svg></div>
-<div class="panel" id="panel">
-  <h2 id="pTitle">Details</h2>
-  <div id="pStats"><div class="stat hint">Click any box to see its numbers. Click a load box to change it.</div></div>
-  <div id="pEdit"></div>
-</div>
+  <div class="stage-wrap">
+    <canvas id="scene" aria-label="Interactive 3D single-line diagram of the building"></canvas>
+    <div class="hud">Drag to orbit 3D · Scroll to zoom · Click any 3D block to inspect or edit</div>
+  </div>
+  <div class="panel" id="panel">
+    <h2 id="pTitle">Details</h2>
+    <div id="pStats"><div class="stat hint">Click any block to see its numbers. Click a load block to change it.</div></div>
+    <div id="pEdit"></div>
+  </div>
 </div>
 
 <script>
 const DATA = __DIAGRAM_DATA__;
-const NS = "http://www.w3.org/2000/svg";
 const S = DATA.settings;
 const BILL = DATA.bill;   // null when no tariff could be loaded
 
-function svgEl(name, attrs, parent) {
-  const e = document.createElementNS(NS, name);
-  for (const k in attrs) e.setAttribute(k, attrs[k]);
-  if (parent) parent.appendChild(e);
-  return e;
-}
-
-// ---- state --------------------------------------------------------------
+// ---- state -----------------------------------------------------------------
 const nodes = {}, children = {}, original = {};
 DATA.nodes.forEach(function (n) { nodes[n.id] = n; children[n.id] = []; });
 DATA.nodes.forEach(function (n) {
@@ -89,6 +112,7 @@ DATA.nodes.forEach(function (n) {
 
 let rate = S.rate_per_kwh;
 let selected = null;
+let hovered = null;
 let result = {};
 let baseline = null;
 let mismatch = 0;
@@ -141,30 +165,42 @@ function fmt0(v) { return Math.round(v).toLocaleString("en-IN"); }
 function fmt1(v) { return v.toFixed(1); }
 function fmtSigned(v) { return (v < 0 ? "- Rs " : "+ Rs ") + fmt0(Math.abs(v)); }
 
-function colorFor(r) {
-  if (r.pct === null) return "var(--none)";
-  if (r.over) return "var(--over)";
-  if (r.pct >= 80) return "var(--high)";
-  if (r.pct >= 50) return "var(--warn)";
-  return "var(--ok)";
+const PALETTE = {
+  ok:      { top: "#34d399", front: "#10b981", side: "#047857", glow: "rgba(16,185,129,0.55)" },
+  warn:    { top: "#fbbf24", front: "#f59e0b", side: "#b45309", glow: "rgba(245,158,11,0.55)" },
+  high:    { top: "#fb923c", front: "#f97316", side: "#c2410c", glow: "rgba(249,115,22,0.6)" },
+  over:    { top: "#f87171", front: "#ef4444", side: "#b91c1c", glow: "rgba(239,68,68,0.75)" },
+  solar:   { top: "#67e8f9", front: "#06b6d4", side: "#0e7490", glow: "rgba(34,211,238,0.6)" },
+  utility: { top: "#a5b4fc", front: "#6366f1", side: "#4338ca", glow: "rgba(129,140,248,0.6)" },
+  none:    { top: "#7dd3fc", front: "#0ea5e9", side: "#0369a1", glow: "rgba(56,189,248,0.45)" },
+};
+
+function paletteFor(n, r) {
+  if (n.type === "solar") return PALETTE.solar;
+  if (n.type === "utility") return PALETTE.utility;
+  if (r.pct === null) return PALETTE.none;
+  if (r.over) return PALETTE.over;
+  if (r.pct >= 80) return PALETTE.high;
+  if (r.pct >= 50) return PALETTE.warn;
+  return PALETTE.ok;
 }
 
 function boxLines(n, r) {
-  const e = fmt1(r.kw) + " kW \u00b7 " + fmt0(r.kwh) + " kWh/month";
-  if (n.type === "utility") return [n.id, e, "grid connection"];
-  if (n.type === "solar") return [n.id, n.capacity_kwp + " kWp", "generation, not in load total"];
+  const e = fmt1(r.kw) + " kW · " + fmt0(r.kwh) + " kWh/mo";
+  if (n.type === "utility") return [n.id, e, "Grid Connection"];
+  if (n.type === "solar") return [n.id, n.capacity_kwp + " kWp", "Solar Generation"];
   if (n.type === "load") return [n.id, e, n.load.count + " x " + n.load.rating_w + " W"];
   const third = r.pct === null ? "no rating" : Math.round(r.pct) + "% of " + n.rating_kva + " kVA";
   return [n.id, e, third];
 }
 
-// ---- header ----------------------------------------------------------------
-document.getElementById("title").textContent = DATA.title;
+// ---- header & legend -------------------------------------------------------
+document.getElementById("title").textContent = DATA.title + " — 3D Electrical Topology";
 if (BILL) document.getElementById("rateLabel").style.display = "none";
 
 const LEGEND = [
-  ["var(--ok)", "under 50%"], ["var(--warn)", "50 to 80%"], ["var(--high)", "80 to 100%"],
-  ["var(--over)", "over 100%"], ["var(--none)", "no rating"]
+  ["#10b981", "loading < 50%"], ["#f59e0b", "50–80%"], ["#f97316", "80–100%"],
+  ["#ef4444", "over 100%"], ["#06b6d4", "solar"], ["#6366f1", "utility"], ["#0ea5e9", "load (unrated)"]
 ];
 const legend = document.getElementById("legend");
 LEGEND.forEach(function (item) {
@@ -173,7 +209,7 @@ LEGEND.forEach(function (item) {
   chip.className = "chip";
   chip.style.background = item[0];
   s.appendChild(chip);
-  s.appendChild(document.createTextNode("loading " + item[1]));
+  s.appendChild(document.createTextNode(item[1]));
   legend.appendChild(s);
 });
 
@@ -181,8 +217,9 @@ function updateNote() {
   const assumedCount = DATA.nodes.filter(function (n) { return n.assumed; }).length;
   let overCount = 0;
   DATA.nodes.forEach(function (n) { if (result[n.id].over) overCount++; });
-  let t = assumedCount + " of " + DATA.nodes.length + " nodes are assumed (not verified). Click a box for details; click a load to change it.";
-  if (overCount > 0) t += "  " + overCount + " over rating!";
+  let t = assumedCount + " of " + DATA.nodes.length +
+    " nodes are assumed. Drag to orbit in 3D, scroll to zoom, click any block to inspect/edit.";
+  if (overCount > 0) t += "  ⚠ " + overCount + " over rating!";
   if (mismatch > 0) t += "  Warning: browser and Python totals differ for " + mismatch + " nodes.";
   if (!BILL && DATA.bill_error) t += "  Using a flat placeholder rate (" + DATA.bill_error + ").";
   document.getElementById("note").textContent = t;
@@ -190,22 +227,22 @@ function updateNote() {
 
 function updateTotals() {
   const root = result[DATA.root];
-  let t = "Building total: " + fmt1(root.kw) + " kW \u00b7 " + fmt0(root.kwh) + " kWh/month";
+  let t = "Building total: " + fmt1(root.kw) + " kW · " + fmt0(root.kwh) + " kWh/mo";
   if (BILL) {
     const b = billFor(root.kwh, root.kw);
     const b0 = billFor(baseline.kwh, baseline.kw);
-    t += " \u00b7 Bill Rs " + fmt0(b.total) + "/month (modelled)";
+    t += " · Bill Rs " + fmt0(b.total) + "/mo (modelled)";
     const diff = b.total - b0.total;
     if (Math.abs(diff) > 0.5) {
       const sign = diff > 0 ? "+" : "-";
-      t += "  |  change: " + sign + "Rs " + fmt0(Math.abs(diff)) + " per month";
+      t += "  |  delta: " + sign + "Rs " + fmt0(Math.abs(diff)) + "/mo";
     }
   } else {
-    t += " \u00b7 Rs " + fmt0(root.kwh * rate) + "/month (energy charge only)";
+    t += " · Rs " + fmt0(root.kwh * rate) + "/mo";
     const diff = root.kwh - baseline.kwh;
     if (Math.abs(diff) > 0.5) {
       const sign = diff > 0 ? "+" : "-";
-      t += "  |  change: " + sign + fmt0(Math.abs(diff)) + " kWh, " + sign + "Rs " + fmt0(Math.abs(diff * rate));
+      t += "  |  delta: " + sign + fmt0(Math.abs(diff)) + " kWh (" + sign + "Rs " + fmt0(Math.abs(diff * rate)) + ")";
     }
   }
   document.getElementById("totals").textContent = t;
@@ -223,52 +260,303 @@ function updateBillLine() {
     S.diversity + ", power factor " + S.power_factor + ", both assumed).";
 }
 
-// ---- diagram ---------------------------------------------------------------
-const svg = document.getElementById("diagram");
-svg.setAttribute("viewBox", "0 0 " + DATA.width + " " + DATA.height);
-svg.style.width = "100%";
-svg.style.maxWidth = DATA.width + "px";
-svg.style.height = "auto";
+// ---- 3D scene geometry & camera --------------------------------------------
+const canvas = document.getElementById("scene");
+const ctx = canvas.getContext("2d");
 
-function draw() {
-  while (svg.firstChild) svg.removeChild(svg.firstChild);
+// Centre the 2D layout coordinates into 3D space (X = depth, Y = elevation, Z = row)
+const cx = DATA.width / 2;
+const cy = DATA.height / 2;
+const ELEV = { utility: 90, transformer: 55, panel: 25, solar: 75, load: 0 };
+const BOX_3D = {
+  utility:     { w: 150, d: 64, h: 46 },
+  transformer: { w: 145, d: 60, h: 40 },
+  panel:       { w: 145, d: 56, h: 32 },
+  solar:       { w: 135, d: 56, h: 22 },
+  load:        { w: 140, d: 46, h: 24 },
+};
 
-  // wires first, so boxes sit on top
-  DATA.edges.forEach(function (edge) {
-    const p = nodes[edge[0]], c = nodes[edge[1]];
-    const x1 = p.x + DATA.box_w, y1 = p.y + DATA.box_h / 2;
-    const x2 = c.x, y2 = c.y + DATA.box_h / 2;
-    const mid = x1 + (x2 - x1) / 2;
-    const w = svgEl("path", { d: "M" + x1 + " " + y1 + " H" + mid + " V" + y2 + " H" + x2 }, svg);
-    w.style.fill = "none";
-    w.style.stroke = "var(--wire)";
-    w.style.strokeWidth = "1.5";
+const pos3d = {};
+DATA.nodes.forEach(function (n) {
+  pos3d[n.id] = {
+    x: (n.x + DATA.box_w / 2 - cx) * 1.15,
+    y: ELEV[n.type] || 0,
+    z: (n.y + DATA.box_h / 2 - cy) * 1.15,
+  };
+});
+
+let cam = { yaw: -0.58, pitch: 0.52, zoom: 1.0 };
+let animateFlow = true;
+let flowPhase = 0;
+let hitBoxes = [];
+
+function resizeCanvas() {
+  const dpr = window.devicePixelRatio || 1;
+  const rect = canvas.getBoundingClientRect();
+  canvas.width = Math.max(1, Math.round(rect.width * dpr));
+  canvas.height = Math.max(1, Math.round(rect.height * dpr));
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+window.addEventListener("resize", function () { resizeCanvas(); draw(); });
+
+function project(x, y, z) {
+  const cyaw = Math.cos(cam.yaw), syaw = Math.sin(cam.yaw);
+  const cpitch = Math.cos(cam.pitch), spitch = Math.sin(cam.pitch);
+  // Rotate around Y (yaw)
+  const x1 = x * cyaw - z * syaw;
+  const z1 = x * syaw + z * cyaw;
+  // Rotate around X (pitch)
+  const y2 = y * cpitch - z1 * spitch;
+  const z2 = y * spitch + z1 * cpitch;
+
+  const fov = 1050;
+  const dist = fov + z2;
+  const scale = (fov / Math.max(180, dist)) * cam.zoom;
+  const w = canvas.clientWidth || 900;
+  const h = canvas.clientHeight || 540;
+  return {
+    sx: w / 2 + x1 * scale,
+    sy: h / 2 - y2 * scale,
+    depth: z2,
+    scale: scale,
+  };
+}
+
+function drawGrid() {
+  const step = 120;
+  const lim = 720;
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = "rgba(99, 102, 241, 0.14)";
+  for (let g = -lim; g <= lim; g += step) {
+    const a = project(g, -22, -lim), b = project(g, -22, lim);
+    ctx.beginPath(); ctx.moveTo(a.sx, a.sy); ctx.lineTo(b.sx, b.sy); ctx.stroke();
+    const c = project(-lim, -22, g), d = project(lim, -22, g);
+    ctx.beginPath(); ctx.moveTo(c.sx, c.sy); ctx.lineTo(d.sx, d.sy); ctx.stroke();
+  }
+}
+
+function polyPath(pts) {
+  ctx.beginPath();
+  ctx.moveTo(pts[0].sx, pts[0].sy);
+  for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].sx, pts[i].sy);
+  ctx.closePath();
+}
+
+function pointInPoly(px, py, pts) {
+  let inside = false;
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    const xi = pts[i].sx, yi = pts[i].sy, xj = pts[j].sx, yj = pts[j].sy;
+    const intersect = ((yi > py) !== (yj > py)) && (px < (xj - xi) * (py - yi) / (yj - yi + 1e-9) + xi);
+    if (intersect) inside = !inside;
+  }
+  return inside;
+}
+
+function drawPrism(n, r) {
+  const p = pos3d[n.id];
+  const dim = BOX_3D[n.type] || BOX_3D.load;
+  const hw = dim.w / 2, hd = dim.d / 2, hh = dim.h / 2;
+  const pal = paletteFor(n, r);
+  const isSel = n.id === selected;
+  const isHov = n.id === hovered;
+
+  const corners = [
+    project(p.x - hw, p.y - hh, p.z - hd), // 0: L B Back
+    project(p.x + hw, p.y - hh, p.z - hd), // 1: R B Back
+    project(p.x + hw, p.y - hh, p.z + hd), // 2: R B Front
+    project(p.x - hw, p.y - hh, p.z + hd), // 3: L B Front
+    project(p.x - hw, p.y + hh, p.z - hd), // 4: L T Back
+    project(p.x + hw, p.y + hh, p.z - hd), // 5: R T Back
+    project(p.x + hw, p.y + hh, p.z + hd), // 6: R T Front
+    project(p.x - hw, p.y + hh, p.z + hd), // 7: L T Front
+  ];
+
+  // Floor shadow
+  const sh = [
+    project(p.x - hw, -21, p.z - hd), project(p.x + hw, -21, p.z - hd),
+    project(p.x + hw, -21, p.z + hd), project(p.x - hw, -21, p.z + hd),
+  ];
+  polyPath(sh);
+  ctx.fillStyle = "rgba(2, 6, 23, 0.45)";
+  ctx.fill();
+
+  const faces = [
+    { idx: [4, 5, 6, 7], color: pal.top,   name: "top" },
+    { idx: [3, 2, 6, 7], color: pal.front, name: "front" },
+    { idx: [0, 1, 5, 4], color: pal.front, name: "back" },
+    { idx: [1, 2, 6, 5], color: pal.side,  name: "right" },
+    { idx: [0, 3, 7, 4], color: pal.side,  name: "left" },
+  ];
+  faces.forEach(function (f) {
+    f.pts = f.idx.map(function (i) { return corners[i]; });
+    f.depth = f.pts.reduce(function (a, pt) { return a + pt.depth; }, 0) / 4;
   });
+  // Draw back-to-front
+  faces.sort(function (a, b) { return b.depth - a.depth; });
 
-  DATA.nodes.forEach(function (n) {
-    const r = result[n.id];
-    const lines = boxLines(n, r);
-    const g = svgEl("g", {}, svg);
-    g.style.cursor = "pointer";
-    g.addEventListener("click", function () { select(n.id); });
-    svgEl("title", {}, g).textContent = n.id + " (" + n.type + "): click for details";
+  ctx.save();
+  if (isSel || isHov) {
+    ctx.shadowColor = isSel ? "#ffffff" : pal.glow;
+    ctx.shadowBlur = isSel ? 22 : 14;
+  }
+  faces.forEach(function (f) {
+    polyPath(f.pts);
+    ctx.fillStyle = f.color;
+    ctx.fill();
+    ctx.strokeStyle = isSel ? "#ffffff" : "rgba(15, 23, 42, 0.65)";
+    ctx.lineWidth = isSel ? 2 : 1;
+    ctx.stroke();
+  });
+  ctx.restore();
 
-    const box = svgEl("rect", { x: n.x, y: n.y, width: DATA.box_w, height: DATA.box_h, rx: 8 }, g);
-    box.style.fill = n.id === selected ? "var(--selbg)" : "var(--card)";
-    box.style.stroke = colorFor(r);
-    box.style.strokeWidth = n.id === selected ? "4" : "2.5";
-    if (n.type === "solar") box.style.strokeDasharray = "6 4";
+  // Floating label on top face center
+  const center = project(p.x, p.y + hh + 6, p.z);
+  const lines = boxLines(n, r);
+  ctx.textAlign = "center";
+  ctx.font = "700 12px -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif";
+  ctx.fillStyle = "#f8fafc";
+  ctx.strokeStyle = "rgba(2, 6, 23, 0.85)";
+  ctx.lineWidth = 3;
+  ctx.strokeText(lines[0], center.sx, center.sy - 14);
+  ctx.fillText(lines[0], center.sx, center.sy - 14);
 
-    const t1 = svgEl("text", { x: n.x + 12, y: n.y + 19, "font-size": 13, "font-weight": 600 }, g);
-    t1.textContent = lines[0];
-    const t2 = svgEl("text", { x: n.x + 12, y: n.y + 35, "font-size": 11.5 }, g);
-    t2.textContent = lines[1];
-    const t3 = svgEl("text", { x: n.x + 12, y: n.y + 48, "font-size": 11, class: "muted" }, g);
-    t3.textContent = lines[2];
+  ctx.font = "600 10.5px -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif";
+  ctx.fillStyle = "#e2e8f0";
+  ctx.strokeText(lines[1], center.sx, center.sy);
+  ctx.fillText(lines[1], center.sx, center.sy);
+
+  // Record hit regions (top + front + side faces)
+  hitBoxes.push({ id: n.id, depth: center.depth, polys: faces.map(function (f) { return f.pts; }) });
+}
+
+function drawWires() {
+  DATA.edges.forEach(function (edge) {
+    const p = pos3d[edge[0]], c = pos3d[edge[1]];
+    const childNode = nodes[edge[1]];
+    const isSolar = childNode.type === "solar";
+    const midX = (p.x + c.x) / 2;
+
+    const pts3d = [
+      { x: p.x, y: p.y, z: p.z },
+      { x: midX, y: p.y, z: p.z },
+      { x: midX, y: c.y, z: c.z },
+      { x: c.x, y: c.y, z: c.z },
+    ];
+    const pts2d = pts3d.map(function (pt) { return project(pt.x, pt.y, pt.z); });
+
+    ctx.beginPath();
+    ctx.moveTo(pts2d[0].sx, pts2d[0].sy);
+    for (let i = 1; i < pts2d.length; i++) ctx.lineTo(pts2d[i].sx, pts2d[i].sy);
+    ctx.strokeStyle = isSolar ? "rgba(34, 211, 238, 0.7)" : "rgba(148, 163, 184, 0.55)";
+    ctx.lineWidth = 2.2;
+    if (isSolar) ctx.setLineDash([6, 5]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Animated energy pulse along the 3D wire
+    const t = isSolar ? (1 - (flowPhase % 1)) : (flowPhase % 1);
+    const seg = Math.min(2, Math.floor(t * 3));
+    const localT = t * 3 - seg;
+    const a = pts3d[seg], b = pts3d[seg + 1];
+    const px = a.x + (b.x - a.x) * localT;
+    const py = a.y + (b.y - a.y) * localT;
+    const pz = a.z + (b.z - a.z) * localT;
+    const dot = project(px, py, pz);
+
+    ctx.beginPath();
+    ctx.arc(dot.sx, dot.sy, 3.6, 0, Math.PI * 2);
+    ctx.fillStyle = isSolar ? "#22d3ee" : "#fbbf24";
+    ctx.fill();
   });
 }
 
-// ---- detail panel ------------------------------------------------------------
+function draw() {
+  const w = canvas.clientWidth || 900;
+  const h = canvas.clientHeight || 540;
+  ctx.clearRect(0, 0, w, h);
+
+  drawGrid();
+  drawWires();
+
+  hitBoxes = [];
+  const sortedNodes = DATA.nodes.slice().sort(function (a, b) {
+    const pa = pos3d[a.id], pb = pos3d[b.id];
+    return project(pb.x, pb.y, pb.z).depth - project(pa.x, pa.y, pa.z).depth;
+  });
+  sortedNodes.forEach(function (n) { drawPrism(n, result[n.id]); });
+}
+
+// ---- mouse & touch orbit / zoom / click ------------------------------------
+let drag = null;
+canvas.addEventListener("pointerdown", function (e) {
+  drag = { x: e.clientX, y: e.clientY, yaw: cam.yaw, pitch: cam.pitch, moved: false };
+  canvas.classList.add("dragging");
+  canvas.setPointerCapture(e.pointerId);
+});
+
+canvas.addEventListener("pointermove", function (e) {
+  const rect = canvas.getBoundingClientRect();
+  const mx = e.clientX - rect.left, my = e.clientY - rect.top;
+  if (drag) {
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if (Math.abs(dx) > 3 || Math.abs(dy) > 3) drag.moved = true;
+    cam.yaw = drag.yaw + dx * 0.007;
+    cam.pitch = Math.max(-0.2, Math.min(1.45, drag.pitch + dy * 0.007));
+    draw();
+    return;
+  }
+  let found = null;
+  const frontFirst = hitBoxes.slice().sort(function (a, b) { return a.depth - b.depth; });
+  for (let i = 0; i < frontFirst.length; i++) {
+    if (frontFirst[i].polys.some(function (poly) { return pointInPoly(mx, my, poly); })) {
+      found = frontFirst[i].id;
+      break;
+    }
+  }
+  if (found !== hovered) {
+    hovered = found;
+    canvas.style.cursor = found ? "pointer" : "grab";
+    draw();
+  }
+});
+
+canvas.addEventListener("pointerup", function (e) {
+  canvas.classList.remove("dragging");
+  if (drag && !drag.moved) {
+    const rect = canvas.getBoundingClientRect();
+    const mx = e.clientX - rect.left, my = e.clientY - rect.top;
+    const frontFirst = hitBoxes.slice().sort(function (a, b) { return a.depth - b.depth; });
+    for (let i = 0; i < frontFirst.length; i++) {
+      if (frontFirst[i].polys.some(function (poly) { return pointInPoly(mx, my, poly); })) {
+        select(frontFirst[i].id);
+        break;
+      }
+    }
+  }
+  drag = null;
+});
+
+canvas.addEventListener("wheel", function (e) {
+  e.preventDefault();
+  cam.zoom = Math.max(0.45, Math.min(2.4, cam.zoom * (e.deltaY > 0 ? 0.92 : 1.08)));
+  draw();
+}, { passive: false });
+
+document.getElementById("camIso").addEventListener("click", function () {
+  cam = { yaw: -0.58, pitch: 0.52, zoom: 1.0 }; draw();
+});
+document.getElementById("camTop").addEventListener("click", function () {
+  cam = { yaw: 0.0, pitch: 1.42, zoom: 0.95 }; draw();
+});
+document.getElementById("camFront").addEventListener("click", function () {
+  cam = { yaw: 0.0, pitch: 0.12, zoom: 1.0 }; draw();
+});
+document.getElementById("toggleFlow").addEventListener("click", function () {
+  animateFlow = !animateFlow;
+  this.textContent = animateFlow ? "Pause Flow" : "Play Flow";
+});
+
+// ---- detail panel ----------------------------------------------------------
 function addLine(parent, text, cls) {
   const d = document.createElement("div");
   d.className = cls || "stat";
@@ -339,7 +627,7 @@ function buildEditor(n) {
   while (box.firstChild) box.removeChild(box.firstChild);
 
   if (!n.load) {
-    addLine(box, "Only loads can be edited. Click one of the right-hand boxes to change it.", "hint");
+    addLine(box, "Only loads can be edited. Click one of the load blocks to change it.", "hint");
     return;
   }
   addLine(box, "Change this load (" + n.load.load_type + "):", "hint");
@@ -367,7 +655,7 @@ function select(id) {
   refresh();
 }
 
-// ---- wiring it together -----------------------------------------------------
+// ---- wiring it together ----------------------------------------------------
 function refresh() {
   result = calc();
   draw();
@@ -406,7 +694,17 @@ if (BILL) {
   const b = billFor(baseline.kwh, baseline.kw);
   if (Math.abs(b.total - BILL.py_total) > 1) mismatch++;
 }
+
+resizeCanvas();
 refresh();
+function tick() {
+  if (animateFlow) {
+    flowPhase += 0.008;
+    draw();
+  }
+  requestAnimationFrame(tick);
+}
+requestAnimationFrame(tick);
 </script>
 </body>
 </html>

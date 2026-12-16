@@ -28,7 +28,11 @@ DESCRIPTIONS = {
     "battery": "Battery peak shaving (stretch goal, needs interval data).",
 }
 
-ui.setup("What-if", "🔧")
+ui.setup(
+    "What-If Scenarios",
+    "🔧",
+    subtitle="Explore solar, power-factor correction, load shifting, and peak-demand savings",
+)
 source = ui.pick_source()
 ui.data_banner(source)
 

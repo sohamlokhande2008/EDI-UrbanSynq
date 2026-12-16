@@ -233,7 +233,9 @@ def show_circuit(
     data = _data_for(
         G, rollup, rate_per_kwh, DEFAULT_DIVERSITY, DEFAULT_POWER_FACTOR, tariff, tariff_error
     )
-    components.html(_html_from_data(data), height=int(data["height"]) + 360, scrolling=True)
+    components.html(
+        _html_from_data(data), height=max(820, int(data["height"]) + 360), scrolling=True
+    )
 
 
 def main(argv: list[str]) -> int:
