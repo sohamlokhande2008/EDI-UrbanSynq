@@ -1,0 +1,56 @@
+{
+  "building": {
+    "name": "College building (representative, assumed)",
+    "floor_area_m2": null,
+    "location": {"lat": 18.52, "lon": 73.86}
+  },
+  "tariff_file": "data/tariff.example.yaml",
+  "emissions_factor_kg_per_kwh": 0.82,
+  "emissions_factor_assumed": true,
+  "solar": {
+    "capacity_kwp": 60, "tilt_deg": 18, "azimuth_deg": 180,
+    "install_year": 2022, "assumed": true
+  },
+  "nodes": [
+    {"id": "grid", "type": "utility"},
+    {"id": "tx1", "type": "transformer", "parent": "grid", "rating_kva": 500, "assumed": true},
+    {"id": "main", "type": "panel", "parent": "tx1", "rating_kva": 400, "assumed": true},
+    {"id": "solar1", "type": "solar", "parent": "main", "capacity_kwp": 60, "assumed": true},
+
+    {"id": "block_a", "type": "panel", "parent": "main", "rating_kva": 80, "assumed": true},
+    {"id": "block_a_lights", "type": "load", "parent": "block_a", "load_type": "lighting",
+     "count": 180, "rating_w": 36, "hours_per_day": 9, "days_per_week": 6, "assumed": true},
+    {"id": "block_a_fans", "type": "load", "parent": "block_a", "load_type": "fans",
+     "count": 120, "rating_w": 75, "hours_per_day": 9, "days_per_week": 6, "assumed": true},
+
+    {"id": "block_b", "type": "panel", "parent": "main", "rating_kva": 80, "assumed": true},
+    {"id": "block_b_lights", "type": "load", "parent": "block_b", "load_type": "lighting",
+     "count": 160, "rating_w": 36, "hours_per_day": 9, "days_per_week": 6, "assumed": true},
+    {"id": "block_b_ac", "type": "load", "parent": "block_b", "load_type": "ac",
+     "count": 8, "rating_w": 1800, "hours_per_day": 6, "days_per_week": 6, "assumed": true},
+
+    {"id": "library", "type": "panel", "parent": "main", "rating_kva": 40, "assumed": true},
+    {"id": "library_computers", "type": "load", "parent": "library", "load_type": "computers",
+     "count": 40, "rating_w": 150, "hours_per_day": 10, "days_per_week": 6, "assumed": true},
+    {"id": "library_lights", "type": "load", "parent": "library", "load_type": "lighting",
+     "count": 100, "rating_w": 36, "hours_per_day": 10, "days_per_week": 6, "assumed": true},
+
+    {"id": "labs", "type": "panel", "parent": "main", "rating_kva": 100, "assumed": true},
+    {"id": "labs_computers", "type": "load", "parent": "labs", "load_type": "computers",
+     "count": 150, "rating_w": 150, "hours_per_day": 8, "days_per_week": 6, "assumed": true},
+    {"id": "labs_equipment", "type": "load", "parent": "labs", "load_type": "lab",
+     "count": 30, "rating_w": 500, "hours_per_day": 5, "days_per_week": 5, "assumed": true},
+
+    {"id": "canteen", "type": "panel", "parent": "main", "rating_kva": 30, "assumed": true},
+    {"id": "canteen_kitchen", "type": "load", "parent": "canteen", "load_type": "other",
+     "count": 10, "rating_w": 2500, "hours_per_day": 5, "days_per_week": 6, "assumed": true},
+    {"id": "canteen_lights", "type": "load", "parent": "canteen", "load_type": "lighting",
+     "count": 40, "rating_w": 36, "hours_per_day": 8, "days_per_week": 7, "assumed": true},
+
+    {"id": "services", "type": "panel", "parent": "main", "rating_kva": 20, "assumed": true},
+    {"id": "services_pumps", "type": "load", "parent": "services", "load_type": "other",
+     "count": 3, "rating_w": 3700, "hours_per_day": 3, "days_per_week": 7, "assumed": true},
+    {"id": "services_street_lights", "type": "load", "parent": "services", "load_type": "lighting",
+     "count": 60, "rating_w": 70, "hours_per_day": 10, "days_per_week": 7, "assumed": true}
+  ]
+}
