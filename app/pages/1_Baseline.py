@@ -1,4 +1,4 @@
-"""Baseline page: monthly grid import, solar generation and bills."""
+"""Baseline page: monthly grid import, solar generation, bills, and calibrated model."""
 
 import sys
 from pathlib import Path
@@ -11,21 +11,20 @@ import plotly.graph_objects as go  # noqa: E402
 import streamlit as st  # noqa: E402
 
 from app import data_loader, ui  # noqa: E402
-
-try:  # zones.py is written by Risbud (R6); the page works without it
-    from urbansynq import zones  # noqa: E402
-except ImportError:
-    zones = None
+from urbansynq.calibrate import calibrate  # noqa: E402
 
 ui.setup(
     "Baseline",
     "📊",
-    subtitle="Monthly grid import, rooftop solar generation, and utility billing breakdown",
+    subtitle="Monthly grid import, rooftop solar generation, and calibrated energy model",
 )
 source = ui.pick_source()
 ui.data_banner(source)
+bid = ui.current_bdg2_building()
 
-bills = data_loader.load_bills(source).copy()
+bills = data_loader.load_bills(source, building_id=bid).copy()
+inventory = data_loader.load_inventory(source, building_id=bid).copy()
+tariff = data_loader.load_tariff(source)
 
 # Contract section 6: consumption = grid import + solar generation - export
 bills["consumption_kwh"] = (
@@ -78,38 +77,44 @@ fig.update_layout(
 )
 st.plotly_chart(fig, use_container_width=True)
 
-st.subheader("Monthly table")
-st.dataframe(bills, hide_index=True)
+st.subheader("Calibrated Energy Model (ASHRAE Guideline 14)")
+mode = st.selectbox("Calibration mode", ["ac_vs_rest", "global", "load_type"], index=0)
+cal = calibrate(inventory, bills, tariff, mode=mode)
 
-st.subheader("Zone estimate from the load inventory")
-if zones is None:
-    st.info("Zone estimates appear here once urbansynq/zones.py (task R6) is in the repo.")
-else:
-    inventory = data_loader.load_inventory(source)
-    zone_kwh = zones.zone_monthly_kwh(inventory)
-    if not {"block", "load_type", "kwh_month"} <= set(zone_kwh.columns):
-        st.error(
-            "zones.py output does not match the contract: "
-            "expected columns block, load_type, kwh_month."
-        )
-    else:
-        model_total = zone_kwh["kwh_month"].sum()
-        billed_mean = bills["consumption_kwh"].mean()
-        m1, m2, m3 = st.columns(3)
-        m1.metric("Inventory estimate (kWh per month)", f"{model_total:,.0f}")
-        m2.metric("Billed average (kWh per month)", f"{billed_mean:,.0f}")
-        m3.metric("Billed / estimate", f"{billed_mean / model_total:.2f}" if model_total else "n/a")
-        zone_fig = go.Figure()
-        for load_type, part in zone_kwh.groupby("load_type"):
-            zone_fig.add_bar(x=part["block"], y=part["kwh_month"], name=load_type)
-        zone_fig.update_layout(barmode="stack", yaxis={"title": "kWh per month"}, margin={"t": 30})
-        st.plotly_chart(zone_fig)
-        st.caption(
-            "Modelled from the inventory, before calibration. The ratio above is a first hint "
-            "of the calibration factor; calibrate.py (R7) will fit it properly."
-        )
+m1, m2, m3 = st.columns(3)
+m1.metric("NMBE (%)", f"{cal.nmbe:+.2f}%", help="Target: within +/-5% monthly")
+m2.metric("CV(RMSE) (%)", f"{cal.cv_rmse:.2f}%", help="Target: <= 15% monthly")
+m3.metric("ASHRAE Monthly", "PASS" if cal.passes_ashrae_monthly else "FAIL")
 
-st.caption(
-    "Bills table and chart show measured (or, for example data, assumed) values. "
-    "Calibration against the bills comes from calibrate.py (R7)."
+cal_fig = go.Figure()
+cal_fig.add_bar(
+    x=cal.measured_monthly.index,
+    y=cal.measured_monthly.values,
+    name="Measured (kWh)",
+    marker_color="#10b981",
 )
+cal_fig.add_scatter(
+    x=cal.simulated_monthly.index,
+    y=cal.simulated_monthly.values,
+    name="Calibrated Model (kWh)",
+    mode="lines+markers",
+    line={"color": "#818cf8", "width": 3},
+    marker={"size": 8},
+)
+cal_fig.update_layout(
+    template="plotly_dark",
+    paper_bgcolor="rgba(15, 23, 42, 0.92)",
+    plot_bgcolor="rgba(15, 23, 42, 0.72)",
+    yaxis={"title": "kWh", "gridcolor": "rgba(148, 163, 184, 0.18)"},
+    legend={"orientation": "h", "y": 1.08},
+    margin={"t": 45, "l": 20, "r": 20, "b": 20},
+)
+st.plotly_chart(cal_fig, use_container_width=True)
+
+st.write("Fitted scale factors:", cal.scale_factors)
+if cal.notes:
+    for note in cal.notes:
+        st.caption(f"Note: {note}")
+
+st.subheader("Monthly table")
+st.dataframe(bills, hide_index=True, use_container_width=True)

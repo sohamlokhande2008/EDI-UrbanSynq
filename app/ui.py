@@ -111,7 +111,16 @@ def pick_source() -> str:
         st.sidebar.warning(info.note)
         st.warning(f"{info.label} is not available yet. {info.note}.")
         st.stop()
+    if key == "bdg2":
+        buildings = data_loader.list_bdg2_buildings()
+        selected = st.sidebar.selectbox("BDG2 building", buildings, index=0)
+        st.session_state["bdg2_building_id"] = selected
     return key
+
+
+def current_bdg2_building() -> str | None:
+    """Return the currently selected BDG2 building ID from session state."""
+    return st.session_state.get("bdg2_building_id")
 
 
 def data_banner(source: str) -> None:

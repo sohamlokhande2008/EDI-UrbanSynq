@@ -1,9 +1,4 @@
-"""What-if page: shell for the savings scenarios.
-
-This page deliberately shows no savings numbers yet. It lists the scenarios and the outputs
-each one will return (ScenarioResult in urbansynq/contracts.py) and fills in as Mahajan's
-scenarios.py and payback.py land.
-"""
+"""What-if page: interactive savings scenarios & payback simulator."""
 
 import sys
 from pathlib import Path
@@ -13,10 +8,25 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 import pandas as pd  # noqa: E402
+import pvlib  # noqa: E402
 import streamlit as st  # noqa: E402
 
-from app import ui  # noqa: E402
-from urbansynq import contracts  # noqa: E402
+from app import data_loader, ui  # noqa: E402
+from urbansynq import contracts, payback, scenarios  # noqa: E402
+from urbansynq.solar import solar_hourly  # noqa: E402
+
+
+@st.cache_data(show_spinner=False)
+def _load_weather(lat: float, lon: float) -> tuple[pd.DataFrame, bool]:
+    """Fetch PVGIS TMY weather, falling back to offline clear-sky if unreachable."""
+    try:
+        return pvlib.iotools.get_pvgis_tmy(lat, lon)[0], True
+    except Exception:
+        times = pd.date_range("2025-01-01", "2026-01-01", freq="h", inclusive="left", tz="UTC")
+        cs = pvlib.location.Location(lat, lon).get_clearsky(times)
+        cs["temp_air"] = 28.0
+        cs["wind_speed"] = 2.0
+        return cs, False
 
 DESCRIPTIONS = {
     "existing_solar": "Is the existing rooftop solar performing as expected?",
@@ -35,30 +45,90 @@ ui.setup(
 )
 source = ui.pick_source()
 ui.data_banner(source)
+bid = ui.current_bdg2_building()
 
-st.warning(
-    "Scenarios are not connected yet. The table below shows the outputs each scenario will "
-    "give. All savings shown here will be modelled projections, never measured results."
+bills = data_loader.load_bills(source, building_id=bid)
+building = data_loader.load_building_config(source, building_id=bid)
+tariff = data_loader.load_tariff(source)
+
+st.info(
+    "All savings shown below are **modelled projections** (`label='modelled'`), "
+    "calculated against the selected data source's bills, building config, and tariff."
 )
 
-scenario = st.selectbox("Scenario", contracts.SCENARIO_NAMES)
-st.write(DESCRIPTIONS[scenario])
-left, right = st.columns(2)
-left.slider("Size or change (placeholder)", 0, 100, 0, disabled=True)
-right.number_input("Installation cost, INR (placeholder)", 0, disabled=True)
+loc = building.building.location
+weather, is_pvgis = _load_weather(loc.lat, loc.lon)
+if not is_pvgis:
+    st.caption("PVGIS TMY offline/unreachable — using clear-sky weather fallback (assumed).")
 
-st.subheader("Outputs every scenario will return")
-table = pd.DataFrame(
-    [
+solar_cfg = building.solar
+existing_hourly = (
+    solar_hourly(
+        solar_cfg.capacity_kwp,
+        loc.lat,
+        loc.lon,
+        solar_cfg.tilt_deg,
+        solar_cfg.azimuth_deg,
+        weather=weather,
+    )
+    if solar_cfg is not None
+    else None
+)
+expansion_hourly = (
+    solar_hourly(
+        10.0,
+        loc.lat,
+        loc.lon,
+        solar_cfg.tilt_deg,
+        solar_cfg.azimuth_deg,
+        weather=weather,
+    )
+    if solar_cfg is not None
+    else None
+)
+
+# Run all 6 core scenarios so the comparison table is always live.
+results = [
+    scenarios.apply_existing_solar(bills, building, tariff, hourly=existing_hourly),
+    scenarios.apply_self_consumption(bills, building, tariff),
+    scenarios.apply_load_shift(bills, building, tariff, shift_kwh_per_month=500.0),
+    scenarios.apply_solar_expansion(
+        bills,
+        building,
+        tariff,
+        extra_kwp=10.0,
+        cost_per_kwp=45000.0,
+        hourly=expansion_hourly,
+    ),
+    scenarios.apply_pf_correction(bills, building, tariff, target_pf=0.98, cost_per_kvar=1200.0),
+    scenarios.apply_demand_reduction(bills, building, tariff, percent=10.0, cost=50000.0),
+]
+
+selected = st.selectbox("Inspect scenario", contracts.SCENARIO_NAMES[:-1])
+st.write(DESCRIPTIONS[selected])
+
+sel_res = next(r for r in results if r.name == selected)
+pb = payback.payback_years(sel_res.cost, sel_res.annual_saving) if sel_res.cost else None
+
+k1, k2, k3, k4 = st.columns(4)
+k1.metric("Annual saving (INR/yr)", f"{sel_res.annual_saving:,.0f}")
+k2.metric("CO2 avoided (kg/yr)", f"{sel_res.co2_saved_kg:,.0f}")
+k3.metric("New max demand (kVA)", f"{sel_res.new_max_demand_kva:,.1f}")
+k4.metric("Payback (years)", f"{pb:.1f}" if pb is not None else "N/A")
+
+st.subheader("All Scenarios Comparison (Modelled)")
+rows = []
+for r in results:
+    p_yrs = payback.payback_years(r.cost, r.annual_saving) if r.cost else None
+    rows.append(
         {
-            "Scenario": name,
-            "Annual saving (INR)": "-",
-            "CO2 saved (kg per year)": "-",
-            "Payback (years)": "-",
-            "Status": "waiting for scenarios.py",
+            "Scenario": r.name,
+            "Annual saving (INR)": round(r.annual_saving, 0),
+            "CO2 saved (kg/yr)": round(r.co2_saved_kg, 0),
+            "New max demand (kVA)": round(r.new_max_demand_kva, 1),
+            "Capex (INR)": round(r.cost, 0) if r.cost is not None else None,
+            "Payback (years)": round(p_yrs, 2) if p_yrs is not None else None,
+            "Label": r.label,
         }
-        for name in contracts.SCENARIO_NAMES
-    ]
-)
-st.dataframe(table, hide_index=True)
-st.caption("Owner: Mahajan (M4, M5, M6). Dashboard wiring: group leader (L7).")
+    )
+st.dataframe(pd.DataFrame(rows), hide_index=True, use_container_width=True)

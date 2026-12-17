@@ -25,6 +25,12 @@ def test_page_runs_without_error(page):
 
 def test_unavailable_source_shows_a_warning_not_a_crash():
     at = _app_test().from_file(str(APP / "pages/1_Baseline.py"), default_timeout=60).run()
-    at.sidebar.selectbox[0].select("bdg2").run()
+    at.sidebar.selectbox[0].select("college").run()
     assert not at.exception
     assert len(at.warning) > 0
+
+
+def test_bdg2_source_runs_baseline_and_calibration():
+    at = _app_test().from_file(str(APP / "pages/1_Baseline.py"), default_timeout=60).run()
+    at.sidebar.selectbox[0].select("bdg2").run()
+    assert not at.exception

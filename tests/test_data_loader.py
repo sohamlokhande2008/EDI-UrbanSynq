@@ -28,10 +28,17 @@ def test_building_path_exists():
     assert data_loader.building_path("example").is_file()
 
 
-@pytest.mark.parametrize("source", ["synthetic", "bdg2", "college"])
-def test_sources_that_are_not_ready_say_so(source):
+@pytest.mark.parametrize("source", ["example", "synthetic", "bdg2"])
+def test_ready_sources_load_and_validate(source):
+    bills = data_loader.load_bills(source)
+    inventory = data_loader.load_inventory(source)
+    assert len(bills) == 12
+    assert len(inventory) > 0
+
+
+def test_sources_that_are_not_ready_say_so():
     with pytest.raises(data_loader.SourceNotReady):
-        data_loader.load_bills(source)
+        data_loader.load_bills("college")
 
 
 def test_unknown_source_is_an_error():
