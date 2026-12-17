@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import copy
+import math
 from pathlib import Path
 
 import networkx as nx
@@ -103,3 +105,55 @@ def rollup_loads(
             "overloaded": overloaded,
         }
     return result
+
+
+# --- What-if: scale loads -----------------------------------------------------
+
+
+def scale_load(
+    G: nx.DiGraph,
+    factor: float,
+    *,
+    load_type: str | None = None,
+    node: str | None = None,
+) -> nx.DiGraph:
+    """Return a COPY of G with the selected loads scaled by `factor`.
+
+    Meaning (assumed, to be confirmed by the group leader): the connected power of each
+    selected load is multiplied by `factor`, so its kW and its monthly kWh both scale by
+    `factor`. This is done through `rating_w`; `count`, `hours_per_day` and
+    `days_per_week` stay the same. For example factor=0.5 with load_type="lighting"
+    models halving the lighting power.
+
+    Which loads are selected:
+      - load_type=None, node=None : every load in the building
+      - load_type="lighting"      : every load of that type
+      - node="blockA"             : every load at or below that node (a panel or one load)
+      - both                      : loads that satisfy both
+
+    The input graph is never changed. Raises ValueError for a bad factor, an unknown
+    node, or when no load matches, so a typo cannot silently do nothing.
+    """
+    if not math.isfinite(factor) or factor < 0:
+        raise ValueError("factor must be a finite number, 0 or more")
+    if node is not None and node not in G:
+        raise ValueError(f"Unknown node: {node!r}")
+
+    scope = set(G) if node is None else {node} | nx.descendants(G, node)
+
+    H = copy.deepcopy(G)
+    matched = 0
+    for n in scope:
+        attrs = H.nodes[n]
+        if attrs["type"] != "load":
+            continue
+        if load_type is not None and attrs["load_type"] != load_type:
+            continue
+        attrs["rating_w"] = attrs["rating_w"] * factor
+        matched += 1
+
+    if matched == 0:
+        where = f" at or below {node!r}" if node is not None else ""
+        what = f" of type {load_type!r}" if load_type is not None else ""
+        raise ValueError(f"No loads{what}{where} to scale")
+    return H
