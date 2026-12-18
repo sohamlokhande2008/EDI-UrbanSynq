@@ -104,7 +104,7 @@ def calibrate(inventory_df: pd.DataFrame, bills_df: pd.DataFrame, tariff=None,
         return r
 
     sol = least_squares(resid, x0=np.ones(len(names)), bounds=BOUNDS)
-    scales = dict(zip(names, map(float, sol.x)))
+    scales = dict(zip(names, map(float, sol.x), strict=True))
     if mode == "load_type":
         notes.append("per-load-type factors are only indicative: monthly bills cannot "
                      "separate loads with the same seasonal shape")

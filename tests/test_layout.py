@@ -25,13 +25,9 @@ import json
 
 import networkx as nx
 import pytest
+from pydantic import ValidationError
 
-from urbansynq.layout import (
-    DEFAULT_DIVERSITY,
-    DEFAULT_POWER_FACTOR,
-    load_building,
-    rollup_loads,
-)
+from urbansynq.layout import load_building, rollup_loads
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -56,18 +52,11 @@ def _config(nodes: list) -> dict:
         "building": {
             "name": "Test building",
             "floor_area_m2": None,
-            "location": {"lat": 18.52, "lon": 73.86},
+            "location": {"lat": 18.5, "lon": 73.8},
         },
         "tariff_file": "data/tariff.example.yaml",
         "emissions_factor_kg_per_kwh": 0.82,
         "emissions_factor_assumed": True,
-        "solar": {
-            "capacity_kwp": 1.0,
-            "tilt_deg": 18.0,
-            "azimuth_deg": 180.0,
-            "install_year": 2026,
-            "assumed": True,
-        },
         "nodes": nodes,
     }
 
@@ -97,7 +86,8 @@ def tiny_graph(tmp_path):
 
 @pytest.fixture
 def rollup(tiny_graph):
-    return rollup_loads(tiny_graph)
+    # neutral factors, so loading_pct = kW / rating_kva (the contract default is 0.7 and 0.9)
+    return rollup_loads(tiny_graph, diversity_factor=1.0, power_factor=1.0)
 
 
 # ---------------------------------------------------------------------------
@@ -179,26 +169,21 @@ def test_kwh_month_is_proportional_to_kw_hours_and_days(rollup):
 # If the owner uses a different power factor, update the expected numbers.
 
 def test_loading_pct_for_panels_and_transformer(rollup):
-    def loading_pct(kw, rating_kva):
-        return kw * DEFAULT_DIVERSITY / DEFAULT_POWER_FACTOR / rating_kva * 100
-
-    assert rollup["blockA"]["loading_pct"] == pytest.approx(loading_pct(3.0, 20.0))
-    assert rollup["blockB"]["loading_pct"] == pytest.approx(loading_pct(6.0, 20.0))
-    assert rollup["main"]["loading_pct"] == pytest.approx(loading_pct(9.0, 50.0))
-    assert rollup["tx1"]["loading_pct"] == pytest.approx(loading_pct(9.0, 100.0))
+    assert rollup["blockA"]["loading_pct"] == pytest.approx(15.0)  # 3 / 20
+    assert rollup["blockB"]["loading_pct"] == pytest.approx(30.0)  # 6 / 20
+    assert rollup["main"]["loading_pct"] == pytest.approx(18.0)    # 9 / 50
+    assert rollup["tx1"]["loading_pct"] == pytest.approx(9.0)      # 9 / 100
 
 
-def test_zero_count_load_adds_nothing(tmp_path):
+def test_zero_count_load_is_rejected(tmp_path):
+    """Contract 3.1: a load node needs count > 0 (zero is allowed only in the inventory table)."""
     nodes = [
         {"id": "grid", "type": "utility"},
         {"id": "main", "type": "panel", "parent": "grid", "rating_kva": 10},
         _load("L1", "main", "lighting", 0, 100, 8, 6),
-        _load("L2", "main", "fans", 3, 100, 8, 6),
     ]
-    result = rollup_loads(load_building(_write(tmp_path, nodes)))
-    assert result["L1"]["kw"] == pytest.approx(0.0)
-    assert result["L1"]["kwh_month"] == pytest.approx(0.0)
-    assert result["main"]["kw"] == pytest.approx(0.3)  # only L2: 3 x 100 W
+    with pytest.raises(ValidationError):
+        load_building(_write(tmp_path, nodes))
 
 
 def test_zero_hours_means_zero_energy_but_still_connected_kw(tmp_path):
