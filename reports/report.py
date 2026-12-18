@@ -107,13 +107,13 @@ def _payback(cost: float, annual_saving: float) -> float:
 def _nmbe(measured: list[float], simulated: list[float], p: int = 1) -> float:
     n = len(measured)
     mean_m = sum(measured) / n
-    return sum(m - s for m, s in zip(measured, simulated)) / ((n - p) * mean_m) * 100
+    return sum(m - s for m, s in zip(measured, simulated, strict=True)) / ((n - p) * mean_m) * 100
 
 
 def _cv_rmse(measured: list[float], simulated: list[float], p: int = 1) -> float:
     n = len(measured)
     mean_m = sum(measured) / n
-    sq = sum((m - s) ** 2 for m, s in zip(measured, simulated))
+    sq = sum((m - s) ** 2 for m, s in zip(measured, simulated, strict=True))
     return math.sqrt(sq / (n - p)) / mean_m * 100
 
 
@@ -167,7 +167,7 @@ def _calibration_chart(
 
 
 def _scenario_chart(names: list[str], paybacks: list[float]) -> Image | None:
-    finite = [(n, p) for n, p in zip(names, paybacks) if math.isfinite(p)]
+    finite = [(n, p) for n, p in zip(names, paybacks, strict=True) if math.isfinite(p)]
     if not finite:
         return None
     size = (7.0, 0.5 + 0.38 * len(finite))
