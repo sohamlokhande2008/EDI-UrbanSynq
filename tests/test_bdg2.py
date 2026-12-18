@@ -1,6 +1,4 @@
-"""Tests for BDG2 data-source adapter, calibration model, and College adapter."""
-
-import pytest
+"""Tests for BDG2 data-source adapter and calibration model."""
 
 from urbansynq.data_sources.bdg2 import BDG2Source, get_source, list_buildings
 
