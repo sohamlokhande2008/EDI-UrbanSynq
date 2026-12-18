@@ -74,7 +74,10 @@ def _validate_bills(df: pd.DataFrame) -> pd.DataFrame:
     try:
         from urbansynq.schemas import validate_bills
     except ImportError:
-        warnings.warn("pandera is not installed: synthetic bills were NOT schema-validated", stacklevel=2)
+        warnings.warn(
+            "pandera is not installed: synthetic bills were NOT schema-validated",
+            stacklevel=2,
+        )
         return df
     return validate_bills(df)
 
