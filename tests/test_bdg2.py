@@ -2,8 +2,8 @@
 
 import pytest
 
-from urbansynq.data_sources.bdg2 import BDG2Source, get_source, list_buildings
 from urbansynq.data_sources.college import CollegeDataMissing, CollegeSource
+from urbansynq.data_sources.bdg2 import BDG2Source, get_source, list_buildings
 
 
 def test_bdg2_lists_processed_buildings():
