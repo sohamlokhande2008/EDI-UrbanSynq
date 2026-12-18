@@ -66,7 +66,7 @@ class LoadNode(_NodeBase):
     type: Literal["load"]
     parent: str
     load_type: LoadType
-    count: int = Field(ge=0)
+    count: int = Field(gt=0)
     rating_w: float = Field(gt=0)
     hours_per_day: float = Field(ge=0, le=24)
     days_per_week: float = Field(ge=0, le=7)
