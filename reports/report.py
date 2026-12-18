@@ -113,7 +113,7 @@ def _nmbe(measured: list[float], simulated: list[float], p: int = 1) -> float:
 def _cv_rmse(measured: list[float], simulated: list[float], p: int = 1) -> float:
     n = len(measured)
     mean_m = sum(measured) / n
-    sq = sum((m - s) ** 2 for m, s in zip(measured, simulated))
+    sq = sum((m - s) ** 2 for m, s in zip(measured, simulated, strict=True))
     return math.sqrt(sq / (n - p)) / mean_m * 100
 
 
