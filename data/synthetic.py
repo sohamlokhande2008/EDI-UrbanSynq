@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 import numpy as np
 import pandas as pd
 
-from urbansynq.zones import WEEKS_PER_MONTH, zone_monthly_by_month
+from urbansynq.zones import zone_monthly_by_month
 
 # ASSUMED example tariff constants used only to make plausible bill columns.
 ENERGY_RATE = 8.0  # rupees per kWh of grid import
@@ -74,7 +74,10 @@ def _validate_bills(df: pd.DataFrame) -> pd.DataFrame:
     try:
         from urbansynq.schemas import validate_bills
     except ImportError:
-        warnings.warn("pandera is not installed: synthetic bills were NOT schema-validated")
+        warnings.warn(
+            "pandera is not installed: synthetic bills were NOT schema-validated",
+            stacklevel=2,
+        )
         return df
     return validate_bills(df)
 
@@ -145,7 +148,7 @@ def generate(
 def _hourly_load(months, monthly_kwh, rng, noise_pct) -> pd.DataFrame:
     """Spread each month's kWh over its hours using an assumed working-day shape."""
     frames = []
-    for m, kwh in zip(months, monthly_kwh):
+    for m, kwh in zip(months, monthly_kwh, strict=True):
         idx = pd.date_range(f"{m}-01", periods=pd.Period(m).days_in_month * 24, freq="h")
         weight = _HOUR_SHAPE[idx.hour] * np.where(idx.dayofweek < 6, 1.0, 0.5)
         if noise_pct:

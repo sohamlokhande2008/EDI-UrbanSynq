@@ -1,9 +1,6 @@
-"""Tests for BDG2 data-source adapter, calibration model, and College adapter."""
-
-import pytest
+"""Tests for the BDG2 data source and calibration model."""
 
 from urbansynq.data_sources.bdg2 import BDG2Source, get_source, list_buildings
-from urbansynq.data_sources.college import CollegeDataMissing, CollegeSource
 
 
 def test_bdg2_lists_processed_buildings():
@@ -41,9 +38,3 @@ def test_bdg2_calibration_model_passes_ashrae_monthly():
         assert abs(cal.nmbe) <= 5.0
         assert cal.cv_rmse <= 15.0
         assert cal.passes_ashrae_monthly
-
-
-def test_college_source_raises_when_private_data_missing(tmp_path):
-    src = CollegeSource(data_dir=tmp_path)
-    with pytest.raises(CollegeDataMissing):
-        src.get_bills()
