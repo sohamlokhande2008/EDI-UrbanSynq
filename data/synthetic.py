@@ -60,6 +60,7 @@ def default_inventory() -> pd.DataFrame:
     return df
 
 
+
 @dataclass
 class SyntheticData:
     bills: pd.DataFrame
