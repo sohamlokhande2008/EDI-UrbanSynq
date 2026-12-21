@@ -1,5 +1,6 @@
 """What-if page: interactive savings scenarios & payback simulator."""
 
+import os
 import sys
 from pathlib import Path
 
@@ -19,14 +20,16 @@ from urbansynq.solar import solar_hourly  # noqa: E402
 @st.cache_data(show_spinner=False)
 def _load_weather(lat: float, lon: float) -> tuple[pd.DataFrame, bool]:
     """Fetch PVGIS TMY weather, falling back to offline clear-sky if unreachable."""
-    try:
-        return pvlib.iotools.get_pvgis_tmy(lat, lon)[0], True
-    except Exception:
-        times = pd.date_range("2025-01-01", "2026-01-01", freq="h", inclusive="left", tz="UTC")
-        cs = pvlib.location.Location(lat, lon).get_clearsky(times)
-        cs["temp_air"] = 28.0
-        cs["wind_speed"] = 2.0
-        return cs, False
+    if not (os.environ.get("CI") or os.environ.get("PYTEST_CURRENT_TEST")):
+        try:
+            return pvlib.iotools.get_pvgis_tmy(lat, lon, timeout=8)[0], True
+        except Exception:
+            pass
+    times = pd.date_range("2025-01-01", "2026-01-01", freq="h", inclusive="left", tz="UTC")
+    cs = pvlib.location.Location(lat, lon).get_clearsky(times)
+    cs["temp_air"] = 28.0
+    cs["wind_speed"] = 2.0
+    return cs, False
 
 DESCRIPTIONS = {
     "existing_solar": "Is the existing rooftop solar performing as expected?",
