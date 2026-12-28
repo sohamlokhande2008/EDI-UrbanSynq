@@ -9,6 +9,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 import pandas as pd  # noqa: E402
+import plotly.graph_objects as go  # noqa: E402
 import pvlib  # noqa: E402
 import streamlit as st  # noqa: E402
 
@@ -31,6 +32,7 @@ def _load_weather(lat: float, lon: float) -> tuple[pd.DataFrame, bool]:
     cs["wind_speed"] = 2.0
     return cs, False
 
+
 DESCRIPTIONS = {
     "existing_solar": "Is the existing rooftop solar performing as expected?",
     "self_consumption": "How much solar is used on site, and how much is surplus?",
@@ -44,7 +46,7 @@ DESCRIPTIONS = {
 ui.setup(
     "What-If Scenarios",
     "🔧",
-    subtitle="Explore solar, power-factor correction, load shifting, and peak-demand savings",
+    subtitle="Interactive solar, power-factor, load-shifting, and peak-demand simulator",
 )
 source = ui.pick_source()
 ui.data_banner(source)
@@ -58,6 +60,13 @@ st.info(
     "All savings shown below are **modelled projections** (`label='modelled'`), "
     "calculated against the selected data source's bills, building config, and tariff."
 )
+
+# Interactive scenario controls
+s1, s2, s3, s4 = st.columns(4)
+shift_kwh = s1.slider("Load shift (kWh/mo)", 100, 3000, 500, step=100)
+extra_kwp = s2.slider("Solar expansion (kWp)", 5, 100, 15, step=5)
+target_pf = s3.slider("Target power factor", 0.90, 0.99, 0.98, step=0.01)
+demand_pct = s4.slider("Demand reduction (%)", 5, 30, 10, step=5)
 
 loc = building.building.location
 weather, is_pvgis = _load_weather(loc.lat, loc.lon)
@@ -79,7 +88,7 @@ existing_hourly = (
 )
 expansion_hourly = (
     solar_hourly(
-        10.0,
+        float(extra_kwp),
         loc.lat,
         loc.lon,
         solar_cfg.tilt_deg,
@@ -94,17 +103,29 @@ expansion_hourly = (
 results = [
     scenarios.apply_existing_solar(bills, building, tariff, hourly=existing_hourly),
     scenarios.apply_self_consumption(bills, building, tariff),
-    scenarios.apply_load_shift(bills, building, tariff, shift_kwh_per_month=500.0),
+    scenarios.apply_load_shift(bills, building, tariff, shift_kwh_per_month=float(shift_kwh)),
     scenarios.apply_solar_expansion(
         bills,
         building,
         tariff,
-        extra_kwp=10.0,
+        extra_kwp=float(extra_kwp),
         cost_per_kwp=45000.0,
         hourly=expansion_hourly,
     ),
-    scenarios.apply_pf_correction(bills, building, tariff, target_pf=0.98, cost_per_kvar=1200.0),
-    scenarios.apply_demand_reduction(bills, building, tariff, percent=10.0, cost=50000.0),
+    scenarios.apply_pf_correction(
+        bills,
+        building,
+        tariff,
+        target_pf=target_pf,
+        cost_per_kvar=1200.0,
+    ),
+    scenarios.apply_demand_reduction(
+        bills,
+        building,
+        tariff,
+        percent=float(demand_pct),
+        cost=50000,
+    ),
 ]
 
 selected = st.selectbox("Inspect scenario", contracts.SCENARIO_NAMES[:-1])
@@ -119,7 +140,6 @@ k2.metric("CO2 avoided (kg/yr)", f"{sel_res.co2_saved_kg:,.0f}")
 k3.metric("New max demand (kVA)", f"{sel_res.new_max_demand_kva:,.1f}")
 k4.metric("Payback (years)", f"{pb:.1f}" if pb is not None else "N/A")
 
-st.subheader("All Scenarios Comparison (Modelled)")
 rows = []
 for r in results:
     p_yrs = payback.payback_years(r.cost, r.annual_saving) if r.cost else None
@@ -134,4 +154,23 @@ for r in results:
             "Label": r.label,
         }
     )
-st.dataframe(pd.DataFrame(rows), hide_index=True, use_container_width=True)
+df_rows = pd.DataFrame(rows)
+
+st.subheader("Annual Savings Comparison (Modelled)")
+fig = go.Figure()
+fig.add_bar(
+    x=df_rows["Scenario"],
+    y=df_rows["Annual saving (INR)"],
+    marker_color=["#06b6d4", "#10b981", "#818cf8", "#f59e0b", "#ec4899", "#38bdf8"],
+)
+fig.update_layout(
+    template="plotly_dark",
+    paper_bgcolor="rgba(15, 23, 42, 0.92)",
+    plot_bgcolor="rgba(15, 23, 42, 0.72)",
+    yaxis={"title": "Annual Saving (INR)", "gridcolor": "rgba(148, 163, 184, 0.18)"},
+    margin={"t": 25, "l": 20, "r": 20, "b": 20},
+)
+st.plotly_chart(fig, use_container_width=True)
+
+st.subheader("All Scenarios Table")
+st.dataframe(df_rows, hide_index=True, use_container_width=True)

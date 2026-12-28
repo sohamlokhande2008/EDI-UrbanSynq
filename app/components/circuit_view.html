@@ -3,72 +3,107 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>UrbanSynq 3D circuit view</title>
+<title>UrbanSynq Three.js 3D Circuit Twin</title>
 <style>
   :root {
-    --bg: #0b1120; --card: #111c33; --text: #f1f5f9; --muted: #94a3b8; --wire: #475569;
-    --ok: #10b981; --warn: #f59e0b; --high: #f97316; --over: #ef4444; --none: #38bdf8;
-    --solar: #22d3ee; --utility: #818cf8; --selbg: #1e293b;
+    --bg: #070b14; --card: rgba(15, 23, 42, 0.86); --text: #f1f5f9; --muted: #94a3b8;
+    --border: rgba(148, 163, 184, 0.24); --accent: #22d3ee; --accent2: #818cf8;
   }
   * { box-sizing: border-box; }
   body {
-    margin: 0; padding: 14px; background: radial-gradient(circle at top left, #1e1b4b, #0b1120 60%);
+    margin: 0; padding: 14px;
+    background: radial-gradient(circle at top left, #1e1b4b 0%, #070b14 58%);
     color: var(--text);
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   }
   h1 {
-    font-size: 19px; margin: 0 0 4px; font-weight: 700;
+    font-size: 19px; margin: 0 0 3px; font-weight: 800; letter-spacing: -0.02em;
     background: linear-gradient(90deg, #f8fafc, #5eead4, #a5b4fc);
     -webkit-background-clip: text; -webkit-text-fill-color: transparent;
   }
-  #note { font-size: 13px; color: var(--muted); margin: 0 0 10px; }
+  #note { font-size: 12.5px; color: var(--muted); margin: 0 0 8px; }
   .bar {
-    display: flex; flex-wrap: wrap; gap: 10px; align-items: center; font-size: 13px;
-    margin: 6px 0 6px; padding: 10px 12px; border-radius: 10px;
-    background: rgba(15, 23, 42, 0.72); border: 1px solid rgba(148, 163, 184, 0.22);
+    display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 12.5px;
+    margin: 4px 0 6px; padding: 9px 12px; border-radius: 12px;
+    background: var(--card); border: 1px solid var(--border);
+    backdrop-filter: blur(12px);
   }
-  #totals { font-weight: 600; color: #5eead4; margin-right: auto; }
-  #billLine { font-size: 12px; color: var(--muted); margin: 0 0 10px; }
-  .bar label { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); }
+  #totals { font-weight: 700; color: #5eead4; margin-right: auto; }
+  #billLine { font-size: 12px; color: var(--muted); margin: 0 0 8px; }
+  .bar label { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); }
   input[type=number] {
-    width: 88px; padding: 5px 7px; border: 1px solid rgba(148, 163, 184, 0.35);
-    border-radius: 6px; background: #0f172a; color: var(--text); font-size: 13px;
+    width: 82px; padding: 4px 7px; border: 1px solid rgba(148, 163, 184, 0.35);
+    border-radius: 6px; background: #0f172a; color: var(--text); font-size: 12.5px;
   }
   button {
-    padding: 5px 11px; border: 1px solid rgba(94, 234, 212, 0.35); border-radius: 7px;
-    background: linear-gradient(135deg, #1e293b, #0f172a); color: #e2e8f0;
-    cursor: pointer; font-size: 12.5px; font-weight: 600; transition: transform 0.1s, border-color 0.15s;
+    padding: 5px 10px; border: 1px solid rgba(34, 211, 238, 0.35); border-radius: 8px;
+    background: linear-gradient(135deg, rgba(30, 41, 59, 0.95), rgba(15, 23, 42, 0.95));
+    color: #e2e8f0; cursor: pointer; font-size: 12px; font-weight: 600;
+    transition: transform 0.1s, border-color 0.15s, background 0.15s;
   }
   button:hover { border-color: #22d3ee; transform: translateY(-1px); }
+  button.active { border-color: #5eead4; background: rgba(6, 182, 212, 0.22); color: #5eead4; }
   .legend {
-    display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px;
-    color: var(--muted); margin-bottom: 10px; align-items: center;
+    display: flex; flex-wrap: wrap; gap: 14px; font-size: 11.5px;
+    color: var(--muted); margin-bottom: 8px; align-items: center;
   }
   .legend span { display: inline-flex; align-items: center; gap: 6px; }
-  .chip { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
-  .layout { display: flex; flex-wrap: wrap; gap: 14px; align-items: flex-start; }
+  .chip { width: 11px; height: 11px; border-radius: 3px; display: inline-block; }
+  .layout { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-start; }
   .stage-wrap {
-    position: relative; border-radius: 14px; overflow: hidden; flex: 1 1 560px; min-width: 0;
-    border: 1px solid rgba(99, 102, 241, 0.35);
-    box-shadow: 0 18px 40px rgba(2, 6, 23, 0.65);
-    background: radial-gradient(ellipse at center, #131c36 0%, #070b14 100%);
+    position: relative; border-radius: 16px; overflow: hidden; flex: 1 1 560px; min-width: 0;
+    height: 560px;
+    border: 1px solid rgba(99, 102, 241, 0.4);
+    box-shadow: 0 20px 46px rgba(2, 6, 23, 0.7);
+    background: #060b18;
   }
-  #scene { display: block; width: 100%; height: 540px; cursor: grab; touch-action: none; }
+  #scene { display: block; width: 100%; height: 100%; cursor: grab; touch-action: none; }
   #scene.dragging { cursor: grabbing; }
+  #labels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+  .lbl {
+    position: absolute; transform: translate(-50%, -100%);
+    padding: 3px 7px; border-radius: 7px; white-space: nowrap; text-align: center;
+    background: rgba(9, 15, 29, 0.8); color: #f8fafc;
+    border: 1px solid rgba(148, 163, 184, 0.3);
+    font-size: 10.5px; line-height: 1.25; backdrop-filter: blur(6px);
+    transition: opacity 0.15s, border-color 0.15s;
+  }
+  .lbl strong { display: block; font-size: 11px; font-weight: 700; }
+  .lbl.sel { border-color: #22d3ee; background: rgba(14, 116, 144, 0.88); }
+  .lbl.light {
+    background: rgba(255, 255, 255, 0.88); color: #0f172a;
+    border-color: rgba(15, 23, 42, 0.22);
+  }
+  .lbl.light.sel { background: #0284c7; color: #ffffff; border-color: #0369a1; }
+  .build-hud {
+    position: absolute; top: 12px; left: 12px; z-index: 3;
+    font-size: 11.5px; font-weight: 700; color: #5eead4;
+    background: rgba(9, 15, 29, 0.84); padding: 5px 12px; border-radius: 999px;
+    border: 1px solid rgba(94, 234, 212, 0.45); backdrop-filter: blur(8px);
+    pointer-events: none;
+  }
+  .engine-hud {
+    position: absolute; top: 12px; right: 12px; z-index: 3;
+    font-size: 10.5px; font-weight: 700; color: #a5b4fc;
+    background: rgba(9, 15, 29, 0.82); padding: 4px 10px; border-radius: 999px;
+    border: 1px solid rgba(129, 140, 248, 0.35); pointer-events: none;
+  }
   .hud {
-    position: absolute; bottom: 10px; left: 12px; font-size: 11.5px; color: #94a3b8;
-    background: rgba(15, 23, 42, 0.78); padding: 4px 10px; border-radius: 999px;
-    border: 1px solid rgba(148, 163, 184, 0.2); pointer-events: none;
+    position: absolute; bottom: 10px; left: 12px; font-size: 11px; color: #cbd5e1;
+    background: rgba(9, 15, 29, 0.78); padding: 4px 11px; border-radius: 999px;
+    border: 1px solid rgba(148, 163, 184, 0.25); backdrop-filter: blur(6px);
+    pointer-events: none;
   }
   .panel {
-    flex: 0 0 300px; position: sticky; top: 8px; padding: 14px 16px; background: rgba(17, 28, 51, 0.92);
-    border: 1px solid rgba(56, 189, 248, 0.35); border-radius: 12px; font-size: 13px;
+    flex: 0 0 296px; padding: 14px 16px; background: var(--card);
+    border: 1px solid rgba(56, 189, 248, 0.35); border-radius: 14px;
+    font-size: 13px; backdrop-filter: blur(12px);
   }
   .panel h2 { font-size: 15px; margin: 0 0 6px; color: #38bdf8; }
-  .panel .stat { margin: 3px 0; }
-  .panel .hint { color: var(--muted); margin-top: 8px; }
-  .row { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 8px; align-items: flex-end; }
-  .row label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--muted); }
+  .panel .stat { margin: 4px 0; }
+  .panel .hint { color: var(--muted); margin-top: 8px; font-size: 12px; }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 8px; align-items: flex-end; }
+  .row label { display: flex; flex-direction: column; gap: 3px; font-size: 11.5px; color: var(--muted); }
 </style>
 </head>
 <body>
@@ -76,33 +111,43 @@
 <p id="note"></p>
 <div class="bar">
   <span id="totals"></span>
-  <label id="rateLabel">Energy rate (Rs/kWh, assumed) <input id="rate" type="number" min="0" step="0.5"></label>
-  <button id="camIso" type="button">Isometric 3D</button>
-  <button id="camTop" type="button">Top View</button>
+  <label id="rateLabel">Rate (Rs/kWh) <input id="rate" type="number" min="0" step="0.5"></label>
+  <label style="color:#5eead4;font-weight:600;">Hour <input id="timeOfDay" type="range" min="0" max="23" value="13" style="width:90px;accent-color:#22d3ee;"> <span id="timeLabel">13:00</span></label>
+  <button id="camIso" type="button">Isometric</button>
+  <button id="camTop" type="button">Top</button>
   <button id="camFront" type="button">Front</button>
-  <button id="toggleFlow" type="button">Pause Flow</button>
-  <button id="resetAll" type="button">Reset all changes</button>
+  <button id="autoOrbit" type="button" class="active">Auto-Orbit</button>
+  <button id="themeToggle" type="button">Light Theme</button>
+  <button id="replayBuild" type="button">Replay Build</button>
+  <button id="toggleFlow" type="button" class="active">Flow On</button>
+  <button id="resetAll" type="button">Reset</button>
 </div>
 <div id="billLine"></div>
 <div class="legend" id="legend"></div>
 <div class="layout">
-  <div class="stage-wrap">
-    <canvas id="scene" aria-label="Interactive 3D single-line diagram of the building"></canvas>
-    <div class="hud">Drag to orbit 3D · Scroll to zoom · Click any 3D block to inspect or edit</div>
+  <div class="stage-wrap" id="stageWrap">
+    <div id="buildHud" class="build-hud">Initializing Three.js WebGL…</div>
+    <div class="engine-hud">Three.js WebGL</div>
+    <canvas id="scene" aria-label="Interactive Three.js 3D electrical single-line diagram"></canvas>
+    <div id="labels"></div>
+    <div class="hud">Drag to orbit · Scroll to zoom · Hover to trace circuit · Click block to edit</div>
   </div>
   <div class="panel" id="panel">
-    <h2 id="pTitle">Details</h2>
-    <div id="pStats"><div class="stat hint">Click any block to see its numbers. Click a load block to change it.</div></div>
+    <h2 id="pTitle">Select a 3D asset</h2>
+    <div id="pStats"><div class="hint">Click any transformer, panel, solar array, or load tower to inspect telemetry and edit loads live.</div></div>
     <div id="pEdit"></div>
   </div>
 </div>
 
 <script>
 const DATA = __DIAGRAM_DATA__;
-const S = DATA.settings;
-const BILL = DATA.bill;   // null when no tariff could be loaded
+__THREE_JS__
 
-// ---- state -----------------------------------------------------------------
+const S = DATA.settings;
+const BILL = DATA.bill || null;
+const BILL_ERROR = DATA.bill_error || null;
+
+// ---- state & rollup (mirrors rollup_loads in layout.py) --------------------
 const nodes = {}, children = {}, original = {};
 DATA.nodes.forEach(function (n) { nodes[n.id] = n; children[n.id] = []; });
 DATA.nodes.forEach(function (n) {
@@ -116,8 +161,11 @@ let hovered = null;
 let result = {};
 let baseline = null;
 let mismatch = 0;
+let selectedHour = 13;
+let darkTheme = true;
+let autoOrbit = true;
+let animateFlow = true;
 
-// ---- calculation (mirrors rollup_loads in layout.py) -----------------------
 function calc() {
   const out = {};
   function visit(id) {
@@ -139,424 +187,574 @@ function calc() {
   return out;
 }
 
-// ---- bill (mirrors compute_bill in bill.py) --------------------------------
 function billFor(kwh, kw) {
   if (!BILL) return null;
-  const pf = S.power_factor;
-  const demandKva = kw * S.diversity / pf;           // modelled peak demand (assumed factors)
-  const units = BILL.billing_unit === "kVAh" ? kwh / pf : kwh;
-  const energy = units * BILL.unit_rate;
-  const demand = demandKva * BILL.demand_rate;
-  const fixed = BILL.fixed;
-  const step = (pf - BILL.pf_threshold) / 0.01;
-  const pfRate = step < 0 ? BILL.pf_penalty_rate : BILL.pf_incentive_rate;
-  const pfAdj = -pfRate * energy * step;
-  return { energy: energy, demand: demand, fixed: fixed, pf: pfAdj,
-           total: energy + demand + fixed + pfAdj, demandKva: demandKva };
+  const demand = kw * S.diversity / S.power_factor;
+  let energy = 0;
+  if (typeof BILL.energy_rate === "number") {
+    energy = kwh * BILL.energy_rate;
+  } else if (Array.isArray(BILL.energy_rate)) {
+    const avg = BILL.energy_rate.reduce(function (a, s) {
+      return a + s.rate * (s.end_hour - s.start_hour);
+    }, 0) / 24;
+    energy = kwh * avg;
+  }
+  const dem = demand * BILL.demand_rate;
+  const fix = BILL.fixed_charge;
+  const step = (S.power_factor - BILL.pf_threshold) / 0.01;
+  const pfAdj = step < 0 ? BILL.pf_penalty_rate * energy * (-step) : -BILL.pf_incentive_rate * energy * step;
+  return { energy: energy, demand: dem, fixed: fix, pf: pfAdj, total: energy + dem + fix + pfAdj };
 }
 
-function costPerKwh() {
-  if (!BILL) return rate;
-  return (BILL.billing_unit === "kVAh" ? 1 / S.power_factor : 1) * BILL.unit_rate;
-}
-
-// ---- helpers ---------------------------------------------------------------
 function fmt0(v) { return Math.round(v).toLocaleString("en-IN"); }
 function fmt1(v) { return v.toFixed(1); }
-function fmtSigned(v) { return (v < 0 ? "- Rs " : "+ Rs ") + fmt0(Math.abs(v)); }
 
-const PALETTE = {
-  ok:      { top: "#34d399", front: "#10b981", side: "#047857", glow: "rgba(16,185,129,0.55)" },
-  warn:    { top: "#fbbf24", front: "#f59e0b", side: "#b45309", glow: "rgba(245,158,11,0.55)" },
-  high:    { top: "#fb923c", front: "#f97316", side: "#c2410c", glow: "rgba(249,115,22,0.6)" },
-  over:    { top: "#f87171", front: "#ef4444", side: "#b91c1c", glow: "rgba(239,68,68,0.75)" },
-  solar:   { top: "#67e8f9", front: "#06b6d4", side: "#0e7490", glow: "rgba(34,211,238,0.6)" },
-  utility: { top: "#a5b4fc", front: "#6366f1", side: "#4338ca", glow: "rgba(129,140,248,0.6)" },
-  none:    { top: "#7dd3fc", front: "#0ea5e9", side: "#0369a1", glow: "rgba(56,189,248,0.45)" },
-};
-
-function paletteFor(n, r) {
-  if (n.type === "solar") return PALETTE.solar;
-  if (n.type === "utility") return PALETTE.utility;
-  if (r.pct === null) return PALETTE.none;
-  if (r.over) return PALETTE.over;
-  if (r.pct >= 80) return PALETTE.high;
-  if (r.pct >= 50) return PALETTE.warn;
-  return PALETTE.ok;
+function colorHex(n, r) {
+  if (n.type === "solar") return 0x06b6d4;
+  if (n.type === "utility") return 0x6366f1;
+  if (r.pct === null) return 0x0ea5e9;
+  if (r.over) return 0xef4444;
+  if (r.pct >= 80) return 0xf97316;
+  if (r.pct >= 50) return 0xf59e0b;
+  return 0x10b981;
 }
 
-function boxLines(n, r) {
-  const e = fmt1(r.kw) + " kW · " + fmt0(r.kwh) + " kWh/mo";
-  if (n.type === "utility") return [n.id, e, "Grid Connection"];
-  if (n.type === "solar") return [n.id, n.capacity_kwp + " kWp", "Solar Generation"];
-  if (n.type === "load") return [n.id, e, n.load.count + " x " + n.load.rating_w + " W"];
-  const third = r.pct === null ? "no rating" : Math.round(r.pct) + "% of " + n.rating_kva + " kVA";
-  return [n.id, e, third];
+function hourFactor(n) {
+  if (n.type === "solar") {
+    if (selectedHour < 6 || selectedHour > 18) return 0.06;
+    return Math.sin((selectedHour - 6) / 12 * Math.PI);
+  }
+  if (selectedHour >= 8 && selectedHour < 18) return 1.25;
+  if (selectedHour >= 6 && selectedHour < 21) return 0.85;
+  return 0.45;
+}
+
+function connectedSet(id) {
+  const s = new Set();
+  if (!id || !nodes[id]) return s;
+  s.add(id);
+  let cur = nodes[id];
+  while (cur && cur.parent) { s.add(cur.parent); cur = nodes[cur.parent]; }
+  function down(nid) {
+    (children[nid] || []).forEach(function (cid) { s.add(cid); down(cid); });
+  }
+  down(id);
+  return s;
 }
 
 // ---- header & legend -------------------------------------------------------
-document.getElementById("title").textContent = DATA.title + " — 3D Electrical Topology";
-if (BILL) document.getElementById("rateLabel").style.display = "none";
-
+document.getElementById("title").textContent = DATA.title + " — Three.js 3D Digital Twin";
 const LEGEND = [
   ["#10b981", "loading < 50%"], ["#f59e0b", "50–80%"], ["#f97316", "80–100%"],
-  ["#ef4444", "over 100%"], ["#06b6d4", "solar"], ["#6366f1", "utility"], ["#0ea5e9", "load (unrated)"]
+  ["#ef4444", "over 100%"], ["#06b6d4", "solar PV"], ["#6366f1", "utility"], ["#0ea5e9", "load tower"]
 ];
 const legend = document.getElementById("legend");
 LEGEND.forEach(function (item) {
-  const s = document.createElement("span");
+  const sp = document.createElement("span");
   const chip = document.createElement("i");
-  chip.className = "chip";
-  chip.style.background = item[0];
-  s.appendChild(chip);
-  s.appendChild(document.createTextNode(item[1]));
-  legend.appendChild(s);
+  chip.className = "chip"; chip.style.background = item[0];
+  sp.appendChild(chip); sp.appendChild(document.createTextNode(item[1]));
+  legend.appendChild(sp);
 });
 
 function updateNote() {
-  const assumedCount = DATA.nodes.filter(function (n) { return n.assumed; }).length;
-  let overCount = 0;
-  DATA.nodes.forEach(function (n) { if (result[n.id].over) overCount++; });
-  let t = assumedCount + " of " + DATA.nodes.length +
-    " nodes are assumed. Drag to orbit in 3D, scroll to zoom, click any block to inspect/edit.";
-  if (overCount > 0) t += "  ⚠ " + overCount + " over rating!";
-  if (mismatch > 0) t += "  Warning: browser and Python totals differ for " + mismatch + " nodes.";
-  if (!BILL && DATA.bill_error) t += "  Using a flat placeholder rate (" + DATA.bill_error + ").";
+  const assumed = DATA.nodes.filter(function (n) { return n.assumed; }).length;
+  let over = 0;
+  DATA.nodes.forEach(function (n) { if (result[n.id].over) over++; });
+  let t = assumed + " of " + DATA.nodes.length + " nodes assumed. Powered by Three.js WebGL with real-time shadows & energy conduits.";
+  if (over > 0) t += "  ⚠ " + over + " over rating!";
+  if (mismatch > 0) t += "  Warning: JS/Python mismatch on " + mismatch + " nodes.";
   document.getElementById("note").textContent = t;
 }
 
 function updateTotals() {
   const root = result[DATA.root];
-  let t = "Building total: " + fmt1(root.kw) + " kW · " + fmt0(root.kwh) + " kWh/mo";
-  if (BILL) {
-    const b = billFor(root.kwh, root.kw);
-    const b0 = billFor(baseline.kwh, baseline.kw);
-    t += " · Bill Rs " + fmt0(b.total) + "/mo (modelled)";
-    const diff = b.total - b0.total;
-    if (Math.abs(diff) > 0.5) {
-      const sign = diff > 0 ? "+" : "-";
-      t += "  |  delta: " + sign + "Rs " + fmt0(Math.abs(diff)) + "/mo";
-    }
-  } else {
-    t += " · Rs " + fmt0(root.kwh * rate) + "/mo";
-    const diff = root.kwh - baseline.kwh;
-    if (Math.abs(diff) > 0.5) {
-      const sign = diff > 0 ? "+" : "-";
-      t += "  |  delta: " + sign + fmt0(Math.abs(diff)) + " kWh (" + sign + "Rs " + fmt0(Math.abs(diff * rate)) + ")";
-    }
+  const b = billFor(root.kwh, root.kw);
+  let t = "Total: " + fmt1(root.kw) + " kW · " + fmt0(root.kwh) + " kWh/mo · Rs " +
+          fmt0(b ? b.total : root.kwh * rate) + "/mo";
+  const diff = root.kwh - baseline.kwh;
+  if (Math.abs(diff) > 0.5) {
+    const sign = diff > 0 ? "+" : "-";
+    t += "  |  Δ " + sign + fmt0(Math.abs(diff)) + " kWh";
   }
   document.getElementById("totals").textContent = t;
 }
 
 function updateBillLine() {
   const el = document.getElementById("billLine");
-  if (!BILL) { el.textContent = ""; return; }
-  const root = result[DATA.root];
-  const b = billFor(root.kwh, root.kw);
-  el.textContent = "Bill = energy Rs " + fmt0(b.energy) + " + demand Rs " + fmt0(b.demand) +
-    " (peak " + fmt1(b.demandKva) + " kVA) + fixed Rs " + fmt0(b.fixed) + " " + fmtSigned(b.pf) +
-    " power-factor adjustment. Tariff: " + (BILL.category || "unnamed") +
-    (BILL.assumed ? " (assumed)" : "") + ". Peak demand and power factor are modelled (diversity " +
-    S.diversity + ", power factor " + S.power_factor + ", both assumed).";
+  if (BILL) {
+    el.textContent = "Tariff: " + (BILL.category || "loaded") + (BILL.assumed ? " (assumed)" : "");
+    document.getElementById("rateLabel").style.display = "none";
+  } else if (BILL_ERROR) {
+    el.textContent = BILL_ERROR + " — using flat Rs " + rate + "/kWh.";
+  } else {
+    el.textContent = "";
+  }
 }
 
-// ---- 3D scene geometry & camera --------------------------------------------
+// ---- Three.js Scene Setup --------------------------------------------------
 const canvas = document.getElementById("scene");
-const ctx = canvas.getContext("2d");
+const stageWrap = document.getElementById("stageWrap");
+const labelsDiv = document.getElementById("labels");
 
-// Centre the 2D layout coordinates into 3D space (X = depth, Y = elevation, Z = row)
-const cx = DATA.width / 2;
-const cy = DATA.height / 2;
-const ELEV = { utility: 90, transformer: 55, panel: 25, solar: 75, load: 0 };
-const BOX_3D = {
-  utility:     { w: 150, d: 64, h: 46 },
-  transformer: { w: 145, d: 60, h: 40 },
-  panel:       { w: 145, d: 56, h: 32 },
-  solar:       { w: 135, d: 56, h: 22 },
-  load:        { w: 140, d: 46, h: 24 },
-};
+const renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.15;
 
-const pos3d = {};
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x060b18);
+scene.fog = new THREE.FogExp2(0x060b18, 0.011);
+
+const camera = new THREE.PerspectiveCamera(44, 16 / 10, 0.5, 450);
+
+// Lights
+const hemiLight = new THREE.HemisphereLight(0x93c5fd, 0x0f172a, 0.75);
+scene.add(hemiLight);
+
+const sunLight = new THREE.DirectionalLight(0xfff7ed, 1.35);
+sunLight.position.set(22, 34, 18);
+sunLight.castShadow = true;
+sunLight.shadow.mapSize.width = 2048;
+sunLight.shadow.mapSize.height = 2048;
+sunLight.shadow.camera.near = 2;
+sunLight.shadow.camera.far = 120;
+const sc = 36;
+sunLight.shadow.camera.left = -sc;
+sunLight.shadow.camera.right = sc;
+sunLight.shadow.camera.top = sc;
+sunLight.shadow.camera.bottom = -sc;
+scene.add(sunLight);
+
+const rimLight = new THREE.DirectionalLight(0x22d3ee, 0.65);
+rimLight.position.set(-28, 16, -24);
+scene.add(rimLight);
+
+// Ground plane + glowing blueprint grid
+const floorGeo = new THREE.PlaneGeometry(180, 180);
+const floorMat = new THREE.MeshStandardMaterial({
+  color: 0x091022, roughness: 0.78, metalness: 0.25,
+});
+const floor = new THREE.Mesh(floorGeo, floorMat);
+floor.rotation.x = -Math.PI / 2;
+floor.receiveShadow = true;
+scene.add(floor);
+
+let gridHelper = new THREE.GridHelper(110, 44, 0x22d3ee, 0x1e293b);
+gridHelper.position.y = 0.02;
+gridHelper.material.opacity = 0.45;
+gridHelper.material.transparent = true;
+scene.add(gridHelper);
+
+// Procedural textures (zero external images!)
+function makeSolarTexture() {
+  const c = document.createElement("canvas");
+  c.width = 256; c.height = 128;
+  const g = c.getContext("2d");
+  g.fillStyle = "#083344"; g.fillRect(0, 0, 256, 128);
+  g.fillStyle = "#0e7490";
+  for (let i = 0; i < 8; i++) {
+    for (let j = 0; j < 4; j++) {
+      g.fillRect(i * 32 + 3, j * 32 + 3, 26, 26);
+    }
+  }
+  g.strokeStyle = "#67e8f9"; g.lineWidth = 1.5;
+  g.strokeRect(1, 1, 254, 126);
+  const tex = new THREE.CanvasTexture(c);
+  tex.anisotropy = 4;
+  return tex;
+}
+
+function makeWindowTexture(hex) {
+  const c = document.createElement("canvas");
+  c.width = 128; c.height = 256;
+  const g = c.getContext("2d");
+  g.fillStyle = "#" + hex.toString(16).padStart(6, "0");
+  g.fillRect(0, 0, 128, 256);
+  g.fillStyle = "rgba(255,255,255,0.22)";
+  for (let y = 14; y < 248; y += 26) {
+    for (let x = 12; x < 120; x += 28) {
+      g.fillRect(x, y, 16, 12);
+    }
+  }
+  return new THREE.CanvasTexture(c);
+}
+
+const solarTex = makeSolarTexture();
+
+// Map 2D layout coords to compact 3D world space
+const cx = DATA.width / 2, cy = DATA.height / 2;
+const SCALE_XZ = 0.045;
+const worldPos = {};
 DATA.nodes.forEach(function (n) {
-  pos3d[n.id] = {
-    x: (n.x + DATA.box_w / 2 - cx) * 1.15,
-    y: ELEV[n.type] || 0,
-    z: (n.y + DATA.box_h / 2 - cy) * 1.15,
-  };
+  worldPos[n.id] = new THREE.Vector3(
+    (n.x + DATA.box_w / 2 - cx) * SCALE_XZ,
+    0,
+    (n.y + DATA.box_h / 2 - cy) * SCALE_XZ
+  );
 });
 
-let cam = { yaw: -0.58, pitch: 0.52, zoom: 1.0 };
-let animateFlow = true;
-let flowPhase = 0;
-let hitBoxes = [];
+// ---- Build 3D Equipment Groups --------------------------------------------
+const nodeObjects = {};   // id -> { group, ring, label, bodyMesh, baseColorMat, labelOffsetY }
+const pickMeshes = [];    // raycast targets
 
-function resizeCanvas() {
-  const dpr = window.devicePixelRatio || 1;
-  const rect = canvas.getBoundingClientRect();
-  canvas.width = Math.max(1, Math.round(rect.width * dpr));
-  canvas.height = Math.max(1, Math.round(rect.height * dpr));
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+function addShadowRecursive(obj) {
+  obj.traverse(function (m) {
+    if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; }
+  });
 }
-window.addEventListener("resize", function () { resizeCanvas(); draw(); });
 
-function project(x, y, z) {
-  const cyaw = Math.cos(cam.yaw), syaw = Math.sin(cam.yaw);
-  const cpitch = Math.cos(cam.pitch), spitch = Math.sin(cam.pitch);
-  // Rotate around Y (yaw)
-  const x1 = x * cyaw - z * syaw;
-  const z1 = x * syaw + z * cyaw;
-  // Rotate around X (pitch)
-  const y2 = y * cpitch - z1 * spitch;
-  const z2 = y * spitch + z1 * cpitch;
+function createEquipment(n) {
+  const group = new THREE.Group();
+  const wp = worldPos[n.id];
+  group.position.set(wp.x, 0, wp.z);
 
-  const fov = 1050;
-  const dist = fov + z2;
-  const scale = (fov / Math.max(180, dist)) * cam.zoom;
-  const w = canvas.clientWidth || 900;
-  const h = canvas.clientHeight || 540;
-  return {
-    sx: w / 2 + x1 * scale,
-    sy: h / 2 - y2 * scale,
-    depth: z2,
-    scale: scale,
+  // Pedestal status ring
+  const ringGeo = new THREE.RingGeometry(1.75, 2.05, 32);
+  const ringMat = new THREE.MeshBasicMaterial({
+    color: 0x10b981, side: THREE.DoubleSide, transparent: true, opacity: 0.78,
+  });
+  const ring = new THREE.Mesh(ringGeo, ringMat);
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = 0.05;
+  group.add(ring);
+
+  const mainMat = new THREE.MeshStandardMaterial({
+    color: 0x38bdf8, roughness: 0.35, metalness: 0.52, emissive: 0x000000, emissiveIntensity: 0.25,
+  });
+  let bodyMesh = null;
+  let labelOffsetY = 4.2;
+
+  if (n.type === "utility") {
+    // Tall steel gantry substation + glowing energy core + 3 ceramic bushings
+    const pad = new THREE.Mesh(
+      new THREE.BoxGeometry(3.4, 0.5, 3.0),
+      new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.7, metalness: 0.4 })
+    );
+    pad.position.y = 0.25;
+    group.add(pad);
+
+    bodyMesh = new THREE.Mesh(new THREE.BoxGeometry(2.5, 3.2, 2.1), mainMat);
+    bodyMesh.position.y = 2.1;
+    group.add(bodyMesh);
+
+    const core = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.65, 1),
+      new THREE.MeshStandardMaterial({
+        color: 0xa5b4fc, emissive: 0x6366f1, emissiveIntensity: 0.9, roughness: 0.2,
+      })
+    );
+    core.position.y = 4.6;
+    group.add(core);
+    [-0.75, 0, 0.75].forEach(function (ox) {
+      const bush = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.14, 0.2, 0.95, 12),
+        new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.25 })
+      );
+      bush.position.set(ox, 4.1, 0);
+      group.add(bush);
+    });
+    labelOffsetY = 5.9;
+  } else if (n.type === "transformer") {
+    // Oil-cooled transformer tank + cooling radiator fins + HV bushings
+    const base = new THREE.Mesh(
+      new THREE.BoxGeometry(3.0, 0.35, 2.4),
+      new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.7 })
+    );
+    base.position.y = 0.175;
+    group.add(base);
+
+    bodyMesh = new THREE.Mesh(new THREE.BoxGeometry(2.2, 2.4, 1.8), mainMat);
+    bodyMesh.position.y = 1.55;
+    group.add(bodyMesh);
+
+    [-1.22, 1.22].forEach(function (ox) {
+      for (let k = -0.6; k <= 0.6; k += 0.4) {
+        const fin = new THREE.Mesh(
+          new THREE.BoxGeometry(0.28, 1.8, 0.08),
+          new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.7, roughness: 0.3 })
+        );
+        fin.position.set(ox, 1.45, k);
+        group.add(fin);
+      }
+    });
+    [-0.55, 0, 0.55].forEach(function (ox) {
+      const bush = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.1, 0.16, 0.75, 10),
+        new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.2 })
+      );
+      bush.position.set(ox, 3.1, 0);
+      group.add(bush);
+    });
+    labelOffsetY = 4.2;
+  } else if (n.type === "panel") {
+    // Switchgear cabinet + illuminated LED top bezel
+    bodyMesh = new THREE.Mesh(new THREE.BoxGeometry(2.4, 2.8, 1.15), mainMat);
+    bodyMesh.position.y = 1.4;
+    group.add(bodyMesh);
+
+    const led = new THREE.Mesh(
+      new THREE.BoxGeometry(2.1, 0.22, 1.22),
+      new THREE.MeshBasicMaterial({ color: 0x5eead4 })
+    );
+    led.position.y = 2.45;
+    group.add(led);
+    labelOffsetY = 3.7;
+  } else if (n.type === "solar") {
+    // Twin stilts + tilted glossy PV canopy array
+    [-0.85, 0.85].forEach(function (ox) {
+      const pole = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.1, 0.12, 2.1, 10),
+        new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.8, roughness: 0.25 })
+      );
+      pole.position.set(ox, 1.05, 0);
+      group.add(pole);
+    });
+    const pvMat = new THREE.MeshStandardMaterial({
+      map: solarTex, roughness: 0.15, metalness: 0.72,
+      emissive: 0x06b6d4, emissiveIntensity: 0.28,
+    });
+    const frame = new THREE.Mesh(
+      new THREE.BoxGeometry(3.2, 0.14, 1.9),
+      new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.85, roughness: 0.2 })
+    );
+    frame.position.y = 2.25;
+    frame.rotation.x = 0.36;
+    group.add(frame);
+
+    bodyMesh = new THREE.Mesh(new THREE.BoxGeometry(3.05, 0.16, 1.76), pvMat);
+    bodyMesh.position.y = 2.28;
+    bodyMesh.rotation.x = 0.36;
+    group.add(bodyMesh);
+    labelOffsetY = 3.8;
+  } else {
+    // Load building tower (dynamically scaled height)
+    bodyMesh = new THREE.Mesh(new THREE.BoxGeometry(2.1, 1.0, 1.8), mainMat);
+    bodyMesh.position.y = 0.5;
+    group.add(bodyMesh);
+    labelOffsetY = 2.6;
+  }
+
+  group.traverse(function (m) {
+    if (m.isMesh) { m.userData.nodeId = n.id; pickMeshes.push(m); }
+  });
+  addShadowRecursive(group);
+  scene.add(group);
+
+  // Floating HTML label
+  const lbl = document.createElement("div");
+  lbl.className = "lbl";
+  labelsDiv.appendChild(lbl);
+
+  nodeObjects[n.id] = {
+    group: group, ring: ring, ringMat: ringMat, bodyMesh: bodyMesh,
+    mainMat: mainMat, lbl: lbl, labelOffsetY: labelOffsetY,
+    baseColorHex: 0x0ea5e9,
   };
 }
 
-function drawGrid() {
-  const step = 120;
-  const lim = 720;
-  ctx.lineWidth = 1;
-  ctx.strokeStyle = "rgba(99, 102, 241, 0.14)";
-  for (let g = -lim; g <= lim; g += step) {
-    const a = project(g, -22, -lim), b = project(g, -22, lim);
-    ctx.beginPath(); ctx.moveTo(a.sx, a.sy); ctx.lineTo(b.sx, b.sy); ctx.stroke();
-    const c = project(-lim, -22, g), d = project(lim, -22, g);
-    ctx.beginPath(); ctx.moveTo(c.sx, c.sy); ctx.lineTo(d.sx, d.sy); ctx.stroke();
+DATA.nodes.forEach(createEquipment);
+
+// ---- 3D Cylindrical Conduits & Animated Energy Pulses ------------------------
+const conduits = [];
+DATA.edges.forEach(function (edge) {
+  const pid = edge[0], cid = edge[1];
+  const p = worldPos[pid], c = worldPos[cid];
+  const isSolar = nodes[cid].type === "solar";
+  const midX = (p.x + c.x) / 2;
+  const yBase = isSolar ? 1.65 : 0.38;
+
+  const curve = new THREE.CurvePath();
+  const a = new THREE.Vector3(p.x, yBase, p.z);
+  const b = new THREE.Vector3(midX, yBase, p.z);
+  const d = new THREE.Vector3(midX, yBase, c.z);
+  const e = new THREE.Vector3(c.x, yBase, c.z);
+  curve.add(new THREE.LineCurve3(a, b));
+  curve.add(new THREE.LineCurve3(b, d));
+  curve.add(new THREE.LineCurve3(d, e));
+
+  const tubeGeo = new THREE.TubeGeometry(curve, 24, 0.1, 8, false);
+  const tubeMat = new THREE.MeshStandardMaterial({
+    color: isSolar ? 0x06b6d4 : 0x475569,
+    emissive: isSolar ? 0x0891b2 : 0x0f172a,
+    emissiveIntensity: isSolar ? 0.55 : 0.15,
+    roughness: 0.35, metalness: 0.65,
+    transparent: true, opacity: 0.9,
+  });
+  const tube = new THREE.Mesh(tubeGeo, tubeMat);
+  scene.add(tube);
+
+  // Two glowing energy spheres per conduit
+  const pulses = [];
+  for (let i = 0; i < 2; i++) {
+    const sph = new THREE.Mesh(
+      new THREE.SphereGeometry(0.18, 12, 12),
+      new THREE.MeshBasicMaterial({ color: isSolar ? 0x67e8f9 : 0xfbbf24 })
+    );
+    scene.add(sph);
+    pulses.push({ mesh: sph, offset: i * 0.5 });
   }
+
+  conduits.push({ parent: pid, child: cid, isSolar: isSolar, curve: curve, tube: tube, mat: tubeMat, pulses: pulses });
+});
+
+// ---- Camera Controls (Smooth Damped Orbit + Zoom + Presets) ----------------
+let camTarget = new THREE.Vector3(0, 1.5, 0);
+let camGoal = { theta: -0.62, phi: 0.95, radius: 42 };
+let camCur  = { theta: -0.62, phi: 0.95, radius: 42 };
+
+function updateCamera() {
+  camCur.theta  += (camGoal.theta  - camCur.theta)  * 0.12;
+  camCur.phi    += (camGoal.phi    - camCur.phi)    * 0.12;
+  camCur.radius += (camGoal.radius - camCur.radius) * 0.12;
+
+  const sp = Math.sin(camCur.phi);
+  camera.position.set(
+    camTarget.x + camCur.radius * sp * Math.sin(camCur.theta),
+    camTarget.y + camCur.radius * Math.cos(camCur.phi),
+    camTarget.z + camCur.radius * sp * Math.cos(camCur.theta)
+  );
+  camera.lookAt(camTarget);
 }
 
-function polyPath(pts) {
-  ctx.beginPath();
-  ctx.moveTo(pts[0].sx, pts[0].sy);
-  for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].sx, pts[i].sy);
-  ctx.closePath();
-}
-
-function pointInPoly(px, py, pts) {
-  let inside = false;
-  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
-    const xi = pts[i].sx, yi = pts[i].sy, xj = pts[j].sx, yj = pts[j].sy;
-    const intersect = ((yi > py) !== (yj > py)) && (px < (xj - xi) * (py - yi) / (yj - yi + 1e-9) + xi);
-    if (intersect) inside = !inside;
-  }
-  return inside;
-}
-
-function drawPrism(n, r) {
-  const p = pos3d[n.id];
-  const dim = BOX_3D[n.type] || BOX_3D.load;
-  const hw = dim.w / 2, hd = dim.d / 2, hh = dim.h / 2;
-  const pal = paletteFor(n, r);
-  const isSel = n.id === selected;
-  const isHov = n.id === hovered;
-
-  const corners = [
-    project(p.x - hw, p.y - hh, p.z - hd), // 0: L B Back
-    project(p.x + hw, p.y - hh, p.z - hd), // 1: R B Back
-    project(p.x + hw, p.y - hh, p.z + hd), // 2: R B Front
-    project(p.x - hw, p.y - hh, p.z + hd), // 3: L B Front
-    project(p.x - hw, p.y + hh, p.z - hd), // 4: L T Back
-    project(p.x + hw, p.y + hh, p.z - hd), // 5: R T Back
-    project(p.x + hw, p.y + hh, p.z + hd), // 6: R T Front
-    project(p.x - hw, p.y + hh, p.z + hd), // 7: L T Front
-  ];
-
-  // Floor shadow
-  const sh = [
-    project(p.x - hw, -21, p.z - hd), project(p.x + hw, -21, p.z - hd),
-    project(p.x + hw, -21, p.z + hd), project(p.x - hw, -21, p.z + hd),
-  ];
-  polyPath(sh);
-  ctx.fillStyle = "rgba(2, 6, 23, 0.45)";
-  ctx.fill();
-
-  const faces = [
-    { idx: [4, 5, 6, 7], color: pal.top,   name: "top" },
-    { idx: [3, 2, 6, 7], color: pal.front, name: "front" },
-    { idx: [0, 1, 5, 4], color: pal.front, name: "back" },
-    { idx: [1, 2, 6, 5], color: pal.side,  name: "right" },
-    { idx: [0, 3, 7, 4], color: pal.side,  name: "left" },
-  ];
-  faces.forEach(function (f) {
-    f.pts = f.idx.map(function (i) { return corners[i]; });
-    f.depth = f.pts.reduce(function (a, pt) { return a + pt.depth; }, 0) / 4;
-  });
-  // Draw back-to-front
-  faces.sort(function (a, b) { return b.depth - a.depth; });
-
-  ctx.save();
-  if (isSel || isHov) {
-    ctx.shadowColor = isSel ? "#ffffff" : pal.glow;
-    ctx.shadowBlur = isSel ? 22 : 14;
-  }
-  faces.forEach(function (f) {
-    polyPath(f.pts);
-    ctx.fillStyle = f.color;
-    ctx.fill();
-    ctx.strokeStyle = isSel ? "#ffffff" : "rgba(15, 23, 42, 0.65)";
-    ctx.lineWidth = isSel ? 2 : 1;
-    ctx.stroke();
-  });
-  ctx.restore();
-
-  // Floating label on top face center
-  const center = project(p.x, p.y + hh + 6, p.z);
-  const lines = boxLines(n, r);
-  ctx.textAlign = "center";
-  ctx.font = "700 12px -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif";
-  ctx.fillStyle = "#f8fafc";
-  ctx.strokeStyle = "rgba(2, 6, 23, 0.85)";
-  ctx.lineWidth = 3;
-  ctx.strokeText(lines[0], center.sx, center.sy - 14);
-  ctx.fillText(lines[0], center.sx, center.sy - 14);
-
-  ctx.font = "600 10.5px -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif";
-  ctx.fillStyle = "#e2e8f0";
-  ctx.strokeText(lines[1], center.sx, center.sy);
-  ctx.fillText(lines[1], center.sx, center.sy);
-
-  // Record hit regions (top + front + side faces)
-  hitBoxes.push({ id: n.id, depth: center.depth, polys: faces.map(function (f) { return f.pts; }) });
-}
-
-function drawWires() {
-  DATA.edges.forEach(function (edge) {
-    const p = pos3d[edge[0]], c = pos3d[edge[1]];
-    const childNode = nodes[edge[1]];
-    const isSolar = childNode.type === "solar";
-    const midX = (p.x + c.x) / 2;
-
-    const pts3d = [
-      { x: p.x, y: p.y, z: p.z },
-      { x: midX, y: p.y, z: p.z },
-      { x: midX, y: c.y, z: c.z },
-      { x: c.x, y: c.y, z: c.z },
-    ];
-    const pts2d = pts3d.map(function (pt) { return project(pt.x, pt.y, pt.z); });
-
-    ctx.beginPath();
-    ctx.moveTo(pts2d[0].sx, pts2d[0].sy);
-    for (let i = 1; i < pts2d.length; i++) ctx.lineTo(pts2d[i].sx, pts2d[i].sy);
-    ctx.strokeStyle = isSolar ? "rgba(34, 211, 238, 0.7)" : "rgba(148, 163, 184, 0.55)";
-    ctx.lineWidth = 2.2;
-    if (isSolar) ctx.setLineDash([6, 5]);
-    ctx.stroke();
-    ctx.setLineDash([]);
-
-    // Animated energy pulse along the 3D wire
-    const t = isSolar ? (1 - (flowPhase % 1)) : (flowPhase % 1);
-    const seg = Math.min(2, Math.floor(t * 3));
-    const localT = t * 3 - seg;
-    const a = pts3d[seg], b = pts3d[seg + 1];
-    const px = a.x + (b.x - a.x) * localT;
-    const py = a.y + (b.y - a.y) * localT;
-    const pz = a.z + (b.z - a.z) * localT;
-    const dot = project(px, py, pz);
-
-    ctx.beginPath();
-    ctx.arc(dot.sx, dot.sy, 3.6, 0, Math.PI * 2);
-    ctx.fillStyle = isSolar ? "#22d3ee" : "#fbbf24";
-    ctx.fill();
-  });
-}
-
-function draw() {
-  const w = canvas.clientWidth || 900;
-  const h = canvas.clientHeight || 540;
-  ctx.clearRect(0, 0, w, h);
-
-  drawGrid();
-  drawWires();
-
-  hitBoxes = [];
-  const sortedNodes = DATA.nodes.slice().sort(function (a, b) {
-    const pa = pos3d[a.id], pb = pos3d[b.id];
-    return project(pb.x, pb.y, pb.z).depth - project(pa.x, pa.y, pa.z).depth;
-  });
-  sortedNodes.forEach(function (n) { drawPrism(n, result[n.id]); });
-}
-
-// ---- mouse & touch orbit / zoom / click ------------------------------------
 let drag = null;
+const raycaster = new THREE.Raycaster();
+const pointer = new THREE.Vector2();
+
+function hitNode(clientX, clientY) {
+  const rect = canvas.getBoundingClientRect();
+  pointer.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+  pointer.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+  raycaster.setFromCamera(pointer, camera);
+  const hits = raycaster.intersectObjects(pickMeshes, false);
+  return hits.length > 0 ? hits[0].object.userData.nodeId : null;
+}
+
 canvas.addEventListener("pointerdown", function (e) {
-  drag = { x: e.clientX, y: e.clientY, yaw: cam.yaw, pitch: cam.pitch, moved: false };
+  drag = { x: e.clientX, y: e.clientY, theta: camGoal.theta, phi: camGoal.phi, moved: false };
   canvas.classList.add("dragging");
   canvas.setPointerCapture(e.pointerId);
 });
 
 canvas.addEventListener("pointermove", function (e) {
-  const rect = canvas.getBoundingClientRect();
-  const mx = e.clientX - rect.left, my = e.clientY - rect.top;
   if (drag) {
     const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
     if (Math.abs(dx) > 3 || Math.abs(dy) > 3) drag.moved = true;
-    cam.yaw = drag.yaw + dx * 0.007;
-    cam.pitch = Math.max(-0.2, Math.min(1.45, drag.pitch + dy * 0.007));
-    draw();
+    camGoal.theta = drag.theta - dx * 0.008;
+    camGoal.phi = Math.max(0.18, Math.min(1.48, drag.phi - dy * 0.008));
     return;
   }
-  let found = null;
-  const frontFirst = hitBoxes.slice().sort(function (a, b) { return a.depth - b.depth; });
-  for (let i = 0; i < frontFirst.length; i++) {
-    if (frontFirst[i].polys.some(function (poly) { return pointInPoly(mx, my, poly); })) {
-      found = frontFirst[i].id;
-      break;
-    }
-  }
-  if (found !== hovered) {
-    hovered = found;
-    canvas.style.cursor = found ? "pointer" : "grab";
-    draw();
+  const id = hitNode(e.clientX, e.clientY);
+  if (id !== hovered) {
+    hovered = id;
+    canvas.style.cursor = id ? "pointer" : "grab";
+    updateMaterials();
   }
 });
 
 canvas.addEventListener("pointerup", function (e) {
   canvas.classList.remove("dragging");
   if (drag && !drag.moved) {
-    const rect = canvas.getBoundingClientRect();
-    const mx = e.clientX - rect.left, my = e.clientY - rect.top;
-    const frontFirst = hitBoxes.slice().sort(function (a, b) { return a.depth - b.depth; });
-    for (let i = 0; i < frontFirst.length; i++) {
-      if (frontFirst[i].polys.some(function (poly) { return pointInPoly(mx, my, poly); })) {
-        select(frontFirst[i].id);
-        break;
-      }
-    }
+    const id = hitNode(e.clientX, e.clientY);
+    if (id) select(id);
   }
   drag = null;
 });
 
 canvas.addEventListener("wheel", function (e) {
   e.preventDefault();
-  cam.zoom = Math.max(0.45, Math.min(2.4, cam.zoom * (e.deltaY > 0 ? 0.92 : 1.08)));
-  draw();
+  camGoal.radius = Math.max(12, Math.min(90, camGoal.radius * (e.deltaY > 0 ? 1.09 : 0.92)));
 }, { passive: false });
 
-document.getElementById("camIso").addEventListener("click", function () {
-  cam = { yaw: -0.58, pitch: 0.52, zoom: 1.0 }; draw();
-});
-document.getElementById("camTop").addEventListener("click", function () {
-  cam = { yaw: 0.0, pitch: 1.42, zoom: 0.95 }; draw();
-});
-document.getElementById("camFront").addEventListener("click", function () {
-  cam = { yaw: 0.0, pitch: 0.12, zoom: 1.0 }; draw();
-});
-document.getElementById("toggleFlow").addEventListener("click", function () {
-  animateFlow = !animateFlow;
-  this.textContent = animateFlow ? "Pause Flow" : "Play Flow";
-});
+// ---- Sun, Sky & Theme Updates ----------------------------------------------
+function applyLightingAndTheme() {
+  const isDay = selectedHour >= 6 && selectedHour <= 18;
+  const sunFrac = isDay ? (selectedHour - 6) / 12 : 0.5;
+  const angle = sunFrac * Math.PI;
+  sunLight.position.set(Math.cos(angle) * 38, Math.max(8, Math.sin(angle) * 42), 20);
 
-// ---- detail panel ----------------------------------------------------------
+  if (darkTheme) {
+    const bgHex = isDay ? 0x0b152a : 0x050914;
+    scene.background.setHex(bgHex);
+    scene.fog.color.setHex(bgHex);
+    floorMat.color.setHex(0x091022);
+    hemiLight.color.setHex(isDay ? 0xbae6fd : 0x6366f1);
+    hemiLight.intensity = isDay ? 0.9 : 0.55;
+    sunLight.color.setHex((selectedHour <= 7 || selectedHour >= 17) ? 0xfdba74 : 0xfff7ed);
+    sunLight.intensity = isDay ? 1.35 : 0.35;
+    rimLight.intensity = isDay ? 0.55 : 0.85;
+  } else {
+    scene.background.setHex(0xeef2f7);
+    scene.fog.color.setHex(0xeef2f7);
+    floorMat.color.setHex(0xf8fafc);
+    hemiLight.color.setHex(0xffffff);
+    hemiLight.intensity = 1.05;
+    sunLight.color.setHex(0xfffbeb);
+    sunLight.intensity = 1.25;
+    rimLight.intensity = 0.25;
+  }
+}
+
+// ---- Visual Refresh (Heights, Colors, Highlights) --------------------------
+function updateMaterials() {
+  const activeId = hovered || selected;
+  const chain = connectedSet(activeId);
+
+  DATA.nodes.forEach(function (n) {
+    const obj = nodeObjects[n.id];
+    const r = result[n.id];
+    const hex = colorHex(n, r);
+    const hf = hourFactor(n);
+    obj.baseColorHex = hex;
+
+    const highlighted = !activeId || chain.has(n.id);
+    const isSel = n.id === selected;
+    const isHov = n.id === hovered;
+
+    if (n.type === "load") {
+      const targetH = Math.max(0.8, 1.0 + Math.sqrt(Math.max(0, r.kw * hf)) * 0.85);
+      obj.bodyMesh.scale.y = targetH;
+      obj.bodyMesh.position.y = targetH / 2;
+      obj.labelOffsetY = targetH + 1.1;
+      if (!obj.mainMat.map) {
+        obj.mainMat.map = makeWindowTexture(hex);
+        obj.mainMat.needsUpdate = true;
+      }
+    }
+    obj.mainMat.color.setHex(hex);
+    obj.mainMat.emissive.setHex(isSel || isHov ? hex : 0x000000);
+    obj.mainMat.emissiveIntensity = isSel ? 0.55 : (isHov ? 0.35 : (n.type === "solar" ? hf * 0.45 : 0.08));
+    obj.mainMat.opacity = highlighted ? 1.0 : 0.32;
+    obj.mainMat.transparent = !highlighted;
+
+    obj.ringMat.color.setHex(isSel ? 0xffffff : hex);
+    obj.ringMat.opacity = isSel ? 0.98 : (highlighted ? 0.72 : 0.18);
+
+    // Update label text & theme
+    let sub = fmt1(r.kw) + " kW";
+    if (n.type === "solar") sub = n.capacity_kwp + " kWp";
+    else if (r.pct !== null) sub = Math.round(r.pct) + "% · " + fmt1(r.kw) + " kW";
+    obj.lbl.innerHTML = "";
+    const stEl = document.createElement("strong");
+    stEl.textContent = n.id;
+    obj.lbl.appendChild(stEl);
+    obj.lbl.appendChild(document.createTextNode(sub));
+    obj.lbl.className = "lbl" + (darkTheme ? "" : " light") + (isSel ? " sel" : "");
+    obj.lbl.style.opacity = highlighted ? "1" : "0.28";
+  });
+
+  conduits.forEach(function (c) {
+    const active = !activeId || (chain.has(c.parent) && chain.has(c.child));
+    c.mat.color.setHex(c.isSolar ? 0x06b6d4 : (active && activeId ? 0x38bdf8 : 0x475569));
+    c.mat.emissive.setHex(c.isSolar ? 0x0891b2 : (active && activeId ? 0x0284c7 : 0x0f172a));
+    c.mat.emissiveIntensity = active && activeId ? 0.65 : (c.isSolar ? 0.45 : 0.12);
+    c.mat.opacity = active ? 0.95 : 0.18;
+  });
+}
+
+// ---- Detail & Editor Panel -------------------------------------------------
 function addLine(parent, text, cls) {
   const d = document.createElement("div");
   d.className = cls || "stat";
@@ -566,38 +764,21 @@ function addLine(parent, text, cls) {
 
 function updatePanel() {
   if (!selected) return;
-  const n = nodes[selected], r = result[selected];
-  const root = result[DATA.root];
-  document.getElementById("pTitle").textContent =
-    n.id + " (" + n.type + ")" + (n.assumed ? " - assumed values" : "");
-
+  const n = nodes[selected], r = result[selected], root = result[DATA.root];
+  document.getElementById("pTitle").textContent = n.id + " (" + n.type + ")" + (n.assumed ? " · assumed" : "");
   const box = document.getElementById("pStats");
   while (box.firstChild) box.removeChild(box.firstChild);
-
   if (n.type === "solar") {
-    addLine(box, "Solar capacity: " + n.capacity_kwp + " kWp.");
-    addLine(box, "Generation is not modelled in this view and is not part of the load totals.", "hint");
+    addLine(box, "Solar capacity: " + n.capacity_kwp + " kWp");
+    addLine(box, "PV irradiance scales live with the 24-hour sun slider.", "hint");
     return;
   }
-  const per = costPerKwh();
-  addLine(box, "Connected load below this node: " + fmt1(r.kw) + " kW");
-  addLine(box, "Energy: " + fmt0(r.kwh) + " kWh/month");
-  addLine(box, "Energy cost: Rs " + fmt0(r.kwh * per) + "/month at Rs " + per.toFixed(2) + "/kWh" +
-               (BILL ? " (energy charge from the tariff; demand and fixed charges are building-level)"
-                     : " (energy charge only, assumed rate)"));
-  if (root.kwh > 0) {
-    addLine(box, "Share of building energy: " + (r.kwh / root.kwh * 100).toFixed(1) + "%");
-  }
+  addLine(box, "Connected load: " + fmt1(r.kw) + " kW");
+  addLine(box, "Monthly energy: " + fmt0(r.kwh) + " kWh/mo");
+  addLine(box, "Energy cost: Rs " + fmt0(r.kwh * rate) + "/mo (assumed rate)");
+  if (root.kwh > 0) addLine(box, "Share of building: " + (r.kwh / root.kwh * 100).toFixed(1) + "%");
   if (r.pct !== null) {
-    addLine(box, "Loading: " + r.pct.toFixed(0) + "% of " + n.rating_kva + " kVA (diversity " +
-                 S.diversity + ", power factor " + S.power_factor + ", both assumed)" +
-                 (r.over ? "  -  OVER RATING" : ""));
-  }
-  if (BILL && selected === DATA.root) {
-    const b = billFor(root.kwh, root.kw);
-    addLine(box, "Monthly bill (modelled): Rs " + fmt0(b.total));
-    addLine(box, "Energy Rs " + fmt0(b.energy) + ", demand Rs " + fmt0(b.demand) + ", fixed Rs " +
-                 fmt0(b.fixed) + ", power-factor " + fmtSigned(b.pf));
+    addLine(box, "Loading: " + r.pct.toFixed(0) + "% of " + n.rating_kva + " kVA" + (r.over ? " — OVER RATING" : ""));
   }
 }
 
@@ -605,11 +786,8 @@ function field(n, key, label, step, max) {
   const wrap = document.createElement("label");
   wrap.appendChild(document.createTextNode(label));
   const inp = document.createElement("input");
-  inp.type = "number";
-  inp.min = "0";
-  if (max) inp.max = String(max);
-  inp.step = String(step);
-  inp.value = n.load[key];
+  inp.type = "number"; inp.min = "0"; if (max) inp.max = String(max);
+  inp.step = String(step); inp.value = n.load[key];
   inp.addEventListener("input", function () {
     let v = parseFloat(inp.value);
     if (isNaN(v) || v < 0) v = 0;
@@ -625,25 +803,22 @@ function field(n, key, label, step, max) {
 function buildEditor(n) {
   const box = document.getElementById("pEdit");
   while (box.firstChild) box.removeChild(box.firstChild);
-
   if (!n.load) {
-    addLine(box, "Only loads can be edited. Click one of the load blocks to change it.", "hint");
+    addLine(box, "Click a load tower to edit count, wattage, or schedule live.", "hint");
     return;
   }
-  addLine(box, "Change this load (" + n.load.load_type + "):", "hint");
+  addLine(box, "Edit load (" + n.load.load_type + "):", "hint");
   const row = document.createElement("div");
   row.className = "row";
   row.appendChild(field(n, "count", "Count", 1, null));
   row.appendChild(field(n, "rating_w", "Rating (W)", 1, null));
-  row.appendChild(field(n, "hours_per_day", "Hours per day", 0.5, 24));
-  row.appendChild(field(n, "days_per_week", "Days per week", 1, 7));
+  row.appendChild(field(n, "hours_per_day", "Hours/day", 0.5, 24));
+  row.appendChild(field(n, "days_per_week", "Days/wk", 1, 7));
   const reset = document.createElement("button");
-  reset.type = "button";
-  reset.textContent = "Reset this load";
+  reset.type = "button"; reset.textContent = "Reset load";
   reset.addEventListener("click", function () {
     n.load = Object.assign({}, original[n.id]);
-    buildEditor(n);
-    refresh();
+    buildEditor(n); refresh();
   });
   row.appendChild(reset);
   box.appendChild(row);
@@ -655,35 +830,75 @@ function select(id) {
   refresh();
 }
 
-// ---- wiring it together ----------------------------------------------------
 function refresh() {
   result = calc();
-  draw();
+  applyLightingAndTheme();
+  updateMaterials();
   updateTotals();
   updateBillLine();
   updateNote();
   updatePanel();
 }
 
-const rateInput = document.getElementById("rate");
-rateInput.value = rate;
-rateInput.addEventListener("input", function () {
-  const v = parseFloat(rateInput.value);
-  if (!isNaN(v) && v >= 0) {
-    rate = v;
-    updateTotals();
-    updatePanel();
-  }
+// ---- Toolbar Wiring --------------------------------------------------------
+document.getElementById("rate").value = rate;
+document.getElementById("rate").addEventListener("input", function () {
+  const v = parseFloat(this.value);
+  if (!isNaN(v) && v >= 0) { rate = v; updateTotals(); updatePanel(); }
 });
-
+document.getElementById("timeOfDay").addEventListener("input", function () {
+  selectedHour = parseInt(this.value, 10);
+  document.getElementById("timeLabel").textContent = String(selectedHour).padStart(2, "0") + ":00";
+  applyLightingAndTheme();
+  updateMaterials();
+});
+document.getElementById("camIso").addEventListener("click", function () {
+  camGoal = { theta: -0.62, phi: 0.95, radius: 42 };
+});
+document.getElementById("camTop").addEventListener("click", function () {
+  camGoal = { theta: 0.0, phi: 0.16, radius: 46 };
+});
+document.getElementById("camFront").addEventListener("click", function () {
+  camGoal = { theta: 0.0, phi: 1.32, radius: 38 };
+});
+document.getElementById("autoOrbit").addEventListener("click", function () {
+  autoOrbit = !autoOrbit;
+  this.classList.toggle("active", autoOrbit);
+});
+document.getElementById("toggleFlow").addEventListener("click", function () {
+  animateFlow = !animateFlow;
+  this.classList.toggle("active", animateFlow);
+  this.textContent = animateFlow ? "Flow On" : "Flow Paused";
+});
+document.getElementById("themeToggle").addEventListener("click", function () {
+  darkTheme = !darkTheme;
+  this.textContent = darkTheme ? "Light Theme" : "Dark Theme";
+  applyLightingAndTheme();
+  updateMaterials();
+});
 document.getElementById("resetAll").addEventListener("click", function () {
-  DATA.nodes.forEach(function (n) {
-    if (n.load) n.load = Object.assign({}, original[n.id]);
-  });
+  DATA.nodes.forEach(function (n) { if (n.load) n.load = Object.assign({}, original[n.id]); });
   if (selected) buildEditor(nodes[selected]);
   refresh();
 });
 
+let buildStart = performance.now();
+const BUILD_MS = 2600;
+const buildHud = document.getElementById("buildHud");
+document.getElementById("replayBuild").addEventListener("click", function () {
+  buildStart = performance.now();
+});
+
+function resize() {
+  const w = Math.max(1, stageWrap.clientWidth);
+  const h = Math.max(1, stageWrap.clientHeight);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+  renderer.setSize(w, h, false);
+}
+window.addEventListener("resize", resize);
+
+// ---- Init & Main Render Loop -----------------------------------------------
 result = calc();
 baseline = { kw: result[DATA.root].kw, kwh: result[DATA.root].kwh };
 DATA.nodes.forEach(function (n) {
@@ -695,16 +910,66 @@ if (BILL) {
   if (Math.abs(b.total - BILL.py_total) > 1) mismatch++;
 }
 
-resizeCanvas();
+resize();
 refresh();
-function tick() {
-  if (animateFlow) {
-    flowPhase += 0.008;
-    draw();
-  }
-  requestAnimationFrame(tick);
+
+let flowT = 0;
+const tmpVec = new THREE.Vector3();
+
+function animate(now) {
+  requestAnimationFrame(animate);
+  const bp = Math.min(1, (now - buildStart) / BUILD_MS);
+  const pct = Math.round(bp * 100);
+  if (bp < 0.25) buildHud.textContent = "1/4 Initializing Grid · " + pct + "%";
+  else if (bp < 0.55) buildHud.textContent = "2/4 Raising Substation & Panels · " + pct + "%";
+  else if (bp < 0.85) buildHud.textContent = "3/4 Mounting Solar & Load Towers · " + pct + "%";
+  else if (bp < 1.0) buildHud.textContent = "4/4 Energizing 3D Conduits · " + pct + "%";
+  else buildHud.textContent = "Live Three.js 3D Twin · " + DATA.nodes.length + " assets";
+
+  // Staggered elastic build rise
+  const ranks = { utility: 0.0, transformer: 0.12, panel: 0.25, solar: 0.4, load: 0.48 };
+  DATA.nodes.forEach(function (n) {
+    const obj = nodeObjects[n.id];
+    const local = Math.max(0, Math.min(1, (bp - (ranks[n.type] || 0.3)) / 0.38));
+    const ease = 1 - Math.pow(1 - local, 3);
+    obj.group.scale.set(1, Math.max(0.01, ease), 1);
+    obj.group.visible = local > 0.005;
+  });
+
+  if (autoOrbit && !drag) camGoal.theta += 0.0022;
+  if (animateFlow) flowT += 0.005;
+
+  conduits.forEach(function (c) {
+    const show = bp > 0.3;
+    c.tube.visible = show;
+    c.pulses.forEach(function (p) {
+      p.mesh.visible = bp > 0.65;
+      if (p.mesh.visible) {
+        const u = (flowT + p.offset) % 1;
+        const pos = c.curve.getPointAt(c.isSolar ? 1 - u : u);
+        p.mesh.position.copy(pos);
+      }
+    });
+  });
+
+  updateCamera();
+  renderer.render(scene, camera);
+
+  // Project crisp floating HTML labels
+  const w = stageWrap.clientWidth, h = stageWrap.clientHeight;
+  DATA.nodes.forEach(function (n) {
+    const obj = nodeObjects[n.id];
+    if (!obj.group.visible) { obj.lbl.style.display = "none"; return; }
+    tmpVec.copy(obj.group.position);
+    tmpVec.y += obj.labelOffsetY * obj.group.scale.y;
+    tmpVec.project(camera);
+    if (tmpVec.z > 1) { obj.lbl.style.display = "none"; return; }
+    obj.lbl.style.display = "block";
+    obj.lbl.style.left = ((tmpVec.x * 0.5 + 0.5) * w) + "px";
+    obj.lbl.style.top = ((-tmpVec.y * 0.5 + 0.5) * h) + "px";
+  });
 }
-requestAnimationFrame(tick);
+requestAnimationFrame(animate);
 </script>
 </body>
 </html>

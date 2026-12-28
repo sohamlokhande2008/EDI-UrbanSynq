@@ -29,7 +29,17 @@ from urbansynq.layout import (
 )
 
 TEMPLATE_PATH = Path(__file__).with_name("circuit_view.html")
+THREE_PATH = Path(__file__).with_name("vendor") / "three.min.js"
 PLACEHOLDER = "__DIAGRAM_DATA__"
+THREE_PLACEHOLDER = "__THREE_JS__"
+_THREE_JS_CACHE: str | None = None
+
+
+def _load_three_js() -> str:
+    global _THREE_JS_CACHE
+    if _THREE_JS_CACHE is None:
+        _THREE_JS_CACHE = THREE_PATH.read_text(encoding="utf-8")
+    return _THREE_JS_CACHE
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
 DEFAULT_RATE_PER_KWH = 8.0  # assumed flat rate, used only when no tariff can be loaded
@@ -195,7 +205,10 @@ def _html_from_data(data: dict) -> str:
     # "</" is escaped so a node id can never close the <script> tag early
     payload = json.dumps(data).replace("</", "<\\/")
     template = TEMPLATE_PATH.read_text(encoding="utf-8")
-    return template.replace(PLACEHOLDER, payload)
+    html = template.replace(PLACEHOLDER, payload)
+    if THREE_PLACEHOLDER in html:
+        html = html.replace(THREE_PLACEHOLDER, _load_three_js())
+    return html
 
 
 def render_html(

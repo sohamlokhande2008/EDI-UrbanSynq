@@ -1,7 +1,8 @@
 """BDG2 (Building Data Genome Project 2) data-source adapter.
 
 Reads the compact Parquet slice in data/bdg2_processed/ produced by
-scripts/prepare_bdg2.py and adapts it to UrbanSynq's DataSource contract.
+scripts/prepare_bdg2.py (with separate train/test splits when present)
+and adapts it to UrbanSynq's DataSource contract.
 """
 
 from __future__ import annotations
@@ -22,24 +23,46 @@ _BDG2_DIR = _DATA_DIR / "bdg2_processed"
 
 HOURLY_FILE = "bdg2_education_hourly.parquet"
 METADATA_FILE = "bdg2_education_metadata.parquet"
+TRAIN_HOURLY_FILE = "bdg2_train_hourly.parquet"
+TRAIN_METADATA_FILE = "bdg2_train_metadata.parquet"
+TEST_HOURLY_FILE = "bdg2_test_hourly.parquet"
+TEST_METADATA_FILE = "bdg2_test_metadata.parquet"
 
 DEFAULT_ASSUMED_PF = 0.92
 
 
-def list_buildings(bdg2_dir: Path | None = None) -> list[str]:
-    """Return available BDG2 building IDs from the processed metadata Parquet."""
+def _meta_and_hourly_paths(folder: Path, split: str | None) -> tuple[Path, Path]:
+    if split == "train" and (folder / TRAIN_METADATA_FILE).is_file():
+        return folder / TRAIN_METADATA_FILE, folder / TRAIN_HOURLY_FILE
+    if split == "test" and (folder / TEST_METADATA_FILE).is_file():
+        return folder / TEST_METADATA_FILE, folder / TEST_HOURLY_FILE
+    return folder / METADATA_FILE, folder / HOURLY_FILE
+
+
+def load_metadata(bdg2_dir: Path | None = None, split: str | None = None) -> pd.DataFrame:
+    """Load BDG2 metadata table, optionally filtered to 'train' or 'test'."""
+    if split not in (None, "train", "test"):
+        raise ValueError("split must be None, 'train', or 'test'")
     folder = bdg2_dir or _BDG2_DIR
-    meta_path = folder / METADATA_FILE
+    meta_path, _ = _meta_and_hourly_paths(folder, split)
     if not meta_path.is_file():
         raise FileNotFoundError(
             f"BDG2 metadata not found at {meta_path}. Run scripts/prepare_bdg2.py first."
         )
     meta = pd.read_parquet(meta_path)
+    if split is not None and "split" in meta.columns:
+        meta = meta.loc[meta["split"] == split].reset_index(drop=True)
+    return meta
+
+
+def list_buildings(bdg2_dir: Path | None = None, split: str | None = None) -> list[str]:
+    """Return available BDG2 building IDs from the processed metadata Parquet."""
+    meta = load_metadata(bdg2_dir=bdg2_dir, split=split)
     return meta["building_id"].astype(str).tolist()
 
 
 class BDG2Source:
-    """DataSource adapter for a single BDG2 Education building."""
+    """DataSource adapter for a single BDG2 building."""
 
     name: str = "bdg2"
     is_real: bool = True  # public real-building meter data (used to validate the method)
@@ -48,20 +71,20 @@ class BDG2Source:
         self,
         building_id: str | None = None,
         bdg2_dir: Path | None = None,
+        split: str | None = None,
     ) -> None:
         self._dir = bdg2_dir or _BDG2_DIR
-        hourly_path = self._dir / HOURLY_FILE
-        meta_path = self._dir / METADATA_FILE
+        meta_path, hourly_path = _meta_and_hourly_paths(self._dir, split)
         if not hourly_path.is_file() or not meta_path.is_file():
             raise FileNotFoundError(
                 f"Processed BDG2 files missing in {self._dir}. "
                 "Run scripts/prepare_bdg2.py first."
             )
 
-        meta_df = pd.read_parquet(meta_path)
+        meta_df = load_metadata(bdg2_dir=self._dir, split=split)
         available = meta_df["building_id"].astype(str).tolist()
         if not available:
-            raise ValueError("BDG2 metadata contains no buildings.")
+            raise ValueError(f"BDG2 metadata contains no buildings for split={split!r}.")
 
         self.building_id = building_id or available[0]
         if self.building_id not in available:
@@ -70,6 +93,7 @@ class BDG2Source:
             )
 
         self._meta = meta_df.loc[meta_df["building_id"] == self.building_id].iloc[0].to_dict()
+        self.split: str = str(self._meta.get("split", split or "train"))
         hourly_all = pd.read_parquet(hourly_path)
         sub = hourly_all.loc[hourly_all["building_id"] == self.building_id, ["timestamp", "kwh"]]
         sub = sub.copy()
@@ -149,6 +173,6 @@ class BDG2Source:
         return calibrate(self.get_inventory(), self.get_bills(), self.get_tariff(), mode=mode)
 
 
-def get_source(building_id: str | None = None) -> BDG2Source:
+def get_source(building_id: str | None = None, split: str | None = None) -> BDG2Source:
     """Factory function returning a configured BDG2Source."""
-    return BDG2Source(building_id=building_id)
+    return BDG2Source(building_id=building_id, split=split)

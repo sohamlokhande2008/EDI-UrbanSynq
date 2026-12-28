@@ -7,6 +7,7 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+import pandas as pd  # noqa: E402
 import plotly.graph_objects as go  # noqa: E402
 import streamlit as st  # noqa: E402
 
@@ -118,3 +119,63 @@ if cal.notes:
 
 st.subheader("Monthly table")
 st.dataframe(bills, hide_index=True, use_container_width=True)
+
+# Feature 2: Hourly Load Heatmap & Load-Duration Curve (when hourly data exists)
+hourly = data_loader.load_hourly(source, building_id=bid)
+if hourly is not None and not hourly.empty:
+    st.subheader("Hourly Load Diagnostics")
+    hdf = hourly.copy()
+    hdf["timestamp"] = pd.to_datetime(hdf["timestamp"])
+    hdf["hour"] = hdf["timestamp"].dt.hour
+    hdf["dow"] = hdf["timestamp"].dt.day_of_week
+    day_names = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+    pivot = (
+        hdf.groupby(["dow", "hour"])["kwh"]
+        .mean()
+        .unstack("hour")
+        .reindex(range(7))
+    )
+    pivot.index = day_names
+
+    hcol, lcol = st.columns(2)
+    with hcol:
+        hm = go.Figure(
+            data=go.Heatmap(
+                z=pivot.values,
+                x=[f"{h:02d}:00" for h in pivot.columns],
+                y=list(pivot.index),
+                colorscale="Viridis",
+                colorbar={"title": "Mean kWh"},
+            )
+        )
+        hm.update_layout(
+            title="Typical Week Load Heatmap (Day × Hour)",
+            template="plotly_dark",
+            paper_bgcolor="rgba(15, 23, 42, 0.92)",
+            plot_bgcolor="rgba(15, 23, 42, 0.72)",
+            margin={"t": 45, "l": 20, "r": 20, "b": 20},
+        )
+        st.plotly_chart(hm, use_container_width=True)
+
+    with lcol:
+        sorted_kw = hdf["kwh"].sort_values(ascending=False).reset_index(drop=True)
+        ldc = go.Figure()
+        ldc.add_scatter(
+            x=sorted_kw.index,
+            y=sorted_kw.values,
+            mode="lines",
+            fill="tozeroy",
+            line={"color": "#22d3ee", "width": 2.5},
+            fillcolor="rgba(34, 211, 238, 0.18)",
+            name="Hourly kW",
+        )
+        ldc.update_layout(
+            title="Load-Duration Curve (Sorted Hourly kWh)",
+            template="plotly_dark",
+            paper_bgcolor="rgba(15, 23, 42, 0.92)",
+            plot_bgcolor="rgba(15, 23, 42, 0.72)",
+            xaxis={"title": "Hours per year", "gridcolor": "rgba(148, 163, 184, 0.18)"},
+            yaxis={"title": "kWh", "gridcolor": "rgba(148, 163, 184, 0.18)"},
+            margin={"t": 45, "l": 20, "r": 20, "b": 20},
+        )
+        st.plotly_chart(ldc, use_container_width=True)

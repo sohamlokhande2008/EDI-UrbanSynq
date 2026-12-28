@@ -1,14 +1,20 @@
-"""Tests for BDG2 data-source adapter, calibration model, and College adapter."""
+"""Tests for BDG2 data-source adapter, train/test benchmark, and College adapter."""
 
 import pytest
 
+from urbansynq.benchmark import run_bdg2_benchmark
 from urbansynq.data_sources.bdg2 import BDG2Source, get_source, list_buildings
 from urbansynq.data_sources.college import CollegeDataMissing, CollegeSource
 
 
-def test_bdg2_lists_processed_buildings():
-    buildings = list_buildings()
-    assert len(buildings) >= 4
+def test_bdg2_lists_processed_buildings_and_splits():
+    all_ids = list_buildings()
+    train_ids = list_buildings(split="train")
+    test_ids = list_buildings(split="test")
+    assert len(all_ids) >= 8
+    assert len(train_ids) == 5
+    assert len(test_ids) == 3
+    assert set(train_ids).isdisjoint(set(test_ids))
 
 
 def test_bdg2_source_returns_valid_tables_and_hourly():
@@ -41,6 +47,18 @@ def test_bdg2_calibration_model_passes_ashrae_monthly():
         assert abs(cal.nmbe) <= 5.0
         assert cal.cv_rmse <= 15.0
         assert cal.passes_ashrae_monthly
+
+
+def test_bdg2_train_test_benchmark_passes_out_of_sample():
+    bench = run_bdg2_benchmark(mode="ac_vs_rest")
+    assert len(bench.train_results) == 5
+    assert len(bench.test_results) == 3
+    test_agg = bench.aggregate_metrics("test")
+    assert test_agg["pass_rate"] == 100.0
+    assert test_agg["cv_rmse"] <= 15.0
+    assert test_agg["r2"] >= 0.90
+    summary = bench.summary_table()
+    assert len(summary) == 8
 
 
 def test_college_source_raises_when_private_data_missing(tmp_path):

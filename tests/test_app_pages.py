@@ -10,6 +10,7 @@ PAGES = [
     "pages/1_Baseline.py",
     "pages/2_Circuit_View.py",
     "pages/3_What_If.py",
+    "pages/4_Train_Test_Benchmark.py",
 ]
 
 

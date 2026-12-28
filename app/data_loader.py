@@ -128,3 +128,14 @@ def load_building_config(source: str = "example", building_id: str | None = None
     if source == "bdg2":
         return BDG2Source(building_id=building_id).get_building()
     return load_config(building_path(source))
+
+
+@st.cache_data
+def load_hourly(source: str = "example", building_id: str | None = None) -> pd.DataFrame | None:
+    """Hourly load table (timestamp, kwh) when available for the source."""
+    _require(source)
+    if source == "synthetic":
+        return SyntheticSource().get_hourly_load()
+    if source == "bdg2":
+        return BDG2Source(building_id=building_id).get_hourly_load()
+    return None
