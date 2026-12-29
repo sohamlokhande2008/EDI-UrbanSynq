@@ -1,0 +1,371 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UrbanSynq · Interactive 3D Building Energy Twin</title>
+<link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+
+<!-- Cinematic Loading Interface -->
+<div id="loader" class="loader" aria-live="polite">
+  <div class="loader-bg-grid"></div>
+  <div class="loader-card">
+    <div class="orb-wrap">
+      <div class="orb-ring orb-ring-1"></div>
+      <div class="orb-ring orb-ring-2"></div>
+      <div class="orb-ring orb-ring-3"></div>
+      <div class="orb-core">⚡</div>
+    </div>
+    <div class="loader-brand">UrbanSynq</div>
+    <div class="loader-sub">BDG2 Building Energy Twin · Three.js WebGL</div>
+    <div class="loader-bar-track">
+      <div id="loaderFill" class="loader-bar-fill"></div>
+    </div>
+    <div class="loader-meta">
+      <span id="loaderStatus">Booting telemetry engine…</span>
+      <span id="loaderPct">0%</span>
+    </div>
+    <div id="loaderLog" class="loader-log"></div>
+  </div>
+</div>
+
+<!-- Ambient Background Aurora -->
+<div class="aurora aurora-1"></div>
+<div class="aurora aurora-2"></div>
+<div class="aurora aurora-3"></div>
+
+<!-- Sleek Top Navbar -->
+<header class="topbar">
+  <div class="brand">
+    <span class="brand-icon">⚡</span>
+    <span class="brand-name">UrbanSynq</span>
+    <span class="pill pill-live"><span class="dot"></span>BDG2 Engine</span>
+  </div>
+
+  <nav class="nav" role="tablist">
+    <button class="nav-btn active" data-view="overview" role="tab">Overview</button>
+    <button class="nav-btn" data-view="twin" role="tab">3D Twin Studio</button>
+    <button class="nav-btn" data-view="benchmark" role="tab">Train / Test Lab</button>
+    <button class="nav-btn" data-view="whatif" role="tab">What-If Lab</button>
+  </nav>
+
+  <div class="top-actions">
+    <button id="replayLoader" class="ghost-btn" title="Replay boot loading screen">Boot Screen</button>
+    <button id="globalTheme" class="ghost-btn" title="Toggle 3D Dark/Light theme">3D Light</button>
+  </div>
+</header>
+
+<!-- Main SPA Views -->
+<main class="main">
+
+  <!-- 1. OVERVIEW -->
+  <section id="view-overview" class="view active">
+    <div class="hero">
+      <div class="hero-copy">
+        <div class="eyebrow">BDG2 + SYNTHETIC · COLLEGE SIMULATION ON HOLD</div>
+        <h1>Calibrated Energy Intelligence,<br><span class="grad-text">Live in 3D.</span></h1>
+        <p>Train on 5 real-profile BDG2 Education buildings, validate out-of-sample on 3 unseen buildings (Education, Office, Assembly), explore hourly diagnostics, and interact with a live Three.js WebGL electrical twin.</p>
+        <div class="hero-cta">
+          <button class="primary-btn" data-go="twin">Launch 3D Twin Studio →</button>
+          <button class="secondary-btn" data-go="benchmark">Inspect Train / Test Split</button>
+        </div>
+      </div>
+      <div class="hero-preview glass">
+        <div class="preview-head">
+          <span>ASHRAE Guideline 14 · Live Summary</span>
+          <span class="pill pill-ok">100% PASS</span>
+        </div>
+        <div class="kpi-grid">
+          <div class="kpi">
+            <div class="kpi-label">Training Set</div>
+            <div class="kpi-val" id="kpiTrainCount">—</div>
+            <div class="kpi-sub">Education buildings</div>
+          </div>
+          <div class="kpi">
+            <div class="kpi-label">Unseen Test Set</div>
+            <div class="kpi-val accent-pink" id="kpiTestCount">—</div>
+            <div class="kpi-sub">Edu · Office · Assembly</div>
+          </div>
+          <div class="kpi">
+            <div class="kpi-label">Test CV(RMSE)</div>
+            <div class="kpi-val accent-cyan" id="kpiTestCv">—</div>
+            <div class="kpi-sub">Limit ≤ 15%</div>
+          </div>
+          <div class="kpi">
+            <div class="kpi-label">Mean Test R²</div>
+            <div class="kpi-val accent-emerald" id="kpiTestR2">—</div>
+            <div class="kpi-sub">Out-of-sample fit</div>
+          </div>
+        </div>
+        <div class="scales-row">
+          <span>Learned train scale factors:</span>
+          <code id="overviewScales">—</code>
+        </div>
+      </div>
+    </div>
+
+    <!-- Interactive Building Inspector Strip -->
+    <div class="section-head">
+      <h2>Building Baseline & Hourly Diagnostics</h2>
+      <div id="buildingPills" class="pill-bar"></div>
+    </div>
+
+    <div class="bento-2">
+      <div class="card glass">
+        <div class="card-head">
+          <div>
+            <h3>Monthly Consumption vs. Calibrated Model</h3>
+            <p id="bldgMetaSub" class="muted">Select a BDG2 building above</p>
+          </div>
+          <span id="bldgFitBadge" class="pill pill-ok">—</span>
+        </div>
+        <canvas id="chartMonthly" class="chart-canvas" height="250"></canvas>
+      </div>
+
+      <div class="card glass">
+        <div class="card-head">
+          <div>
+            <h3>Load-Duration Curve</h3>
+            <p class="muted">Sorted hourly demand across 8,760 hours</p>
+          </div>
+          <span id="bldgPeakBadge" class="pill">—</span>
+        </div>
+        <canvas id="chartLdc" class="chart-canvas" height="250"></canvas>
+      </div>
+    </div>
+
+    <div class="card glass mt-16">
+      <div class="card-head">
+        <div>
+          <h3>Typical Week Load Heatmap (Day × Hour)</h3>
+          <p class="muted">Average hourly kWh revealing occupancy & weekend patterns</p>
+        </div>
+      </div>
+      <canvas id="chartHeatmap" class="chart-canvas" height="200"></canvas>
+    </div>
+  </section>
+
+  <!-- 2. 3D TWIN STUDIO (FULL VIEWPORT) -->
+  <section id="view-twin" class="view view-twin">
+    <div class="twin-stage">
+      <canvas id="threeCanvas"></canvas>
+      <div id="labels3d" class="labels-layer"></div>
+
+      <!-- Floating Left HUD: Controls -->
+      <div class="hud-panel hud-left glass">
+        <div class="hud-title">
+          <span>3D Twin Controls</span>
+          <span id="buildBadge" class="pill pill-cyan">Ready</span>
+        </div>
+        <div class="hud-stats">
+          <div><span class="muted">Total Load</span><strong id="tKw">— kW</strong></div>
+          <div><span class="muted">Monthly</span><strong id="tKwh">— kWh</strong></div>
+          <div><span class="muted">Est. Bill</span><strong id="tBill">₹ —</strong></div>
+        </div>
+        <div class="hud-group">
+          <div class="hud-label">Camera Presets</div>
+          <div class="btn-row">
+            <button class="chip-btn" id="camIso">Iso</button>
+            <button class="chip-btn" id="camTop">Top</button>
+            <button class="chip-btn" id="camFront">Front</button>
+          </div>
+        </div>
+        <div class="hud-group">
+          <div class="hud-label">Simulation</div>
+          <div class="btn-row">
+            <button class="chip-btn active" id="btnOrbit">Auto-Orbit</button>
+            <button class="chip-btn active" id="btnFlow">Energy Flow</button>
+            <button class="chip-btn" id="btnReplayBuild">Replay Build</button>
+          </div>
+        </div>
+        <div class="hud-legend">
+          <span><i style="background:#10b981"></i>&lt;50%</span>
+          <span><i style="background:#f59e0b"></i>50-80%</span>
+          <span><i style="background:#f97316"></i>80-100%</span>
+          <span><i style="background:#ef4444"></i>Over</span>
+          <span><i style="background:#06b6d4"></i>Solar</span>
+          <span><i style="background:#6366f1"></i>Utility</span>
+        </div>
+      </div>
+
+      <!-- Floating Right HUD: Asset Inspector / Live Load Editor -->
+      <div class="hud-panel hud-right glass">
+        <div class="hud-title">
+          <span id="selTitle">Asset Inspector</span>
+          <span id="selType" class="pill">—</span>
+        </div>
+        <div id="selBody" class="hud-body">
+          <p class="muted">Hover any 3D asset to trace its upstream/downstream circuit path. Click any block to inspect telemetry or edit loads live.</p>
+        </div>
+        <div id="selEditor" class="hud-editor"></div>
+      </div>
+
+      <!-- Floating Bottom Dock: 24-Hour Sun & Load Time-Lapse -->
+      <div class="hud-dock glass">
+        <button id="btnPlayDay" class="dock-play" title="Play/Pause 24-hour sun cycle">▶</button>
+        <div class="dock-slider">
+          <div class="dock-meta">
+            <span>24-Hour Solar &amp; Load Simulation</span>
+            <strong id="dockHour">13:00</strong>
+          </div>
+          <input id="hourSlider" type="range" min="0" max="23" value="13">
+        </div>
+        <button id="btnResetLoads" class="chip-btn">Reset Loads</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 3. TRAIN / TEST LAB -->
+  <section id="view-benchmark" class="view">
+    <div class="section-head">
+      <div>
+        <div class="eyebrow">ZERO DATA LEAKAGE · OUT-OF-SAMPLE VALIDATION</div>
+        <h2>Separate Training &amp; Testing Lab</h2>
+      </div>
+      <div class="mode-switch" id="modeSwitch">
+        <button class="mode-btn active" data-mode="ac_vs_rest">AC vs Rest</button>
+        <button class="mode-btn" data-mode="global">Global</button>
+        <button class="mode-btn" data-mode="load_type">Load Type</button>
+      </div>
+    </div>
+
+    <div class="kpi-grid four mt-16">
+      <div class="card glass kpi-card">
+        <div class="kpi-label">Train Mean CV(RMSE)</div>
+        <div class="kpi-val accent-cyan" id="bmTrainCv">—</div>
+        <div class="kpi-sub" id="bmTrainR2">—</div>
+      </div>
+      <div class="card glass kpi-card">
+        <div class="kpi-label">Test Mean CV(RMSE)</div>
+        <div class="kpi-val accent-pink" id="bmTestCv">—</div>
+        <div class="kpi-sub" id="bmTestR2">—</div>
+      </div>
+      <div class="card glass kpi-card">
+        <div class="kpi-label">Test Mean |NMBE|</div>
+        <div class="kpi-val accent-amber" id="bmTestNmbe">—</div>
+        <div class="kpi-sub">ASHRAE Target ≤ 5%</div>
+      </div>
+      <div class="card glass kpi-card">
+        <div class="kpi-label">Unseen Test Pass Rate</div>
+        <div class="kpi-val accent-emerald" id="bmPassRate">—</div>
+        <div class="kpi-sub">ASHRAE Guideline 14</div>
+      </div>
+    </div>
+
+    <div class="bento-2 mt-16">
+      <div class="card glass">
+        <div class="card-head">
+          <div>
+            <h3>Train vs. Test CV(RMSE) (%)</h3>
+            <p class="muted">Dashed amber line = 15% ASHRAE Guideline 14 monthly limit</p>
+          </div>
+        </div>
+        <canvas id="chartCv" class="chart-canvas" height="270"></canvas>
+      </div>
+      <div class="card glass">
+        <div class="card-head">
+          <div>
+            <h3>Unseen Test Building Forecast</h3>
+            <p class="muted">Actual meter readings vs. frozen training model</p>
+          </div>
+          <select id="testPick" class="sleek-select"></select>
+        </div>
+        <canvas id="chartTestFc" class="chart-canvas" height="270"></canvas>
+      </div>
+    </div>
+
+    <div class="card glass mt-16">
+      <div class="card-head">
+        <div>
+          <h3>Energy Use Intensity (EUI) Benchmarking</h3>
+          <p class="muted">Annual kWh/m²/yr normalized by floor area across all 8 BDG2 buildings</p>
+        </div>
+      </div>
+      <canvas id="chartEui" class="chart-canvas" height="240"></canvas>
+    </div>
+
+    <div class="bento-2 mt-16">
+      <div class="card glass">
+        <div class="card-head">
+          <div>
+            <h3>Training Dataset <span class="pill pill-cyan">TRAIN</span></h3>
+            <p class="muted">Used exclusively to learn calibration scale factors</p>
+          </div>
+          <a class="ghost-btn" href="/api/download/train.csv">Download CSV</a>
+        </div>
+        <div class="table-wrap"><table id="tblTrain"></table></div>
+      </div>
+      <div class="card glass">
+        <div class="card-head">
+          <div>
+            <h3>Testing Dataset <span class="pill pill-pink">TEST</span></h3>
+            <p class="muted">Held out unseen to verify real-world generalization</p>
+          </div>
+          <a class="ghost-btn" href="/api/download/test.csv">Download CSV</a>
+        </div>
+        <div class="table-wrap"><table id="tblTest"></table></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 4. WHAT-IF LAB -->
+  <section id="view-whatif" class="view">
+    <div class="section-head">
+      <div>
+        <div class="eyebrow">MODELLED PROJECTIONS · REAL-TIME SOLVER</div>
+        <h2>Interactive What-If Simulator</h2>
+      </div>
+      <select id="wiPick" class="sleek-select"></select>
+    </div>
+
+    <div class="card glass mt-16">
+      <div class="slider-grid">
+        <label class="slider-box">
+          <div class="slider-top"><span>Load Shift (kWh/mo)</span><strong id="valShift">500</strong></div>
+          <input id="slShift" type="range" min="100" max="3000" step="100" value="500">
+        </label>
+        <label class="slider-box">
+          <div class="slider-top"><span>Solar Expansion (kWp)</span><strong id="valSolar">15</strong></div>
+          <input id="slSolar" type="range" min="5" max="100" step="5" value="15">
+        </label>
+        <label class="slider-box">
+          <div class="slider-top"><span>Target Power Factor</span><strong id="valPf">0.98</strong></div>
+          <input id="slPf" type="range" min="0.90" max="0.99" step="0.01" value="0.98">
+        </label>
+        <label class="slider-box">
+          <div class="slider-top"><span>Demand Reduction (%)</span><strong id="valDem">10%</strong></div>
+          <input id="slDem" type="range" min="5" max="30" step="5" value="10">
+        </label>
+      </div>
+    </div>
+
+    <div class="bento-2 mt-16">
+      <div class="card glass">
+        <div class="card-head">
+          <div>
+            <h3>Annual Bill Savings by Measure (INR/yr)</h3>
+            <p class="muted">Projected against selected BDG2 building &amp; tariff</p>
+          </div>
+        </div>
+        <canvas id="chartScenarios" class="chart-canvas" height="270"></canvas>
+      </div>
+      <div class="card glass">
+        <div class="card-head">
+          <div>
+            <h3>Scenario Breakdown</h3>
+            <p class="muted">Every figure is labelled <code>modelled</code></p>
+          </div>
+        </div>
+        <div class="table-wrap"><table id="tblScenarios"></table></div>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<script src="/vendor/three.min.js"></script>
+<script src="/static/app.js"></script>
+</body>
+</html>
