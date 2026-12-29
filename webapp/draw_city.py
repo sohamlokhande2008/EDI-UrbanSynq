@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import random
 from pathlib import Path
 
@@ -54,6 +55,27 @@ def draw() -> str:
         poly([(x0, y1, z0), (x1, y1, z0), (x1, y1, z1), (x0, y1, z1)], front)
         poly([(x1, y0, z0), (x1, y1, z0), (x1, y1, z1), (x1, y0, z1)], side)
         poly([(x0, y0, z1), (x1, y0, z1), (x1, y1, z1), (x0, y1, z1)], roof)
+
+    def roof_fan(x, y, z, radius):
+        rim = [
+            (x + radius * math.cos(a * math.tau / 16), y + radius * math.sin(a * math.tau / 16), z)
+            for a in range(16)
+        ]
+        poly(rim, "#647cc7", "#d6e3ff", 0.7)
+        for a in range(4):
+            angle = a * math.tau / 4 + 0.4
+            line(
+                (x, y, z + 0.1),
+                (x + radius * 0.75 * math.cos(angle), y + radius * 0.75 * math.sin(angle), z + 0.1),
+                "#c3d7ff",
+                0.7,
+            )
+
+    def tree(x, y):
+        line((x, y, 0.5), (x, y, 8), "#5267ae", 1.8)
+        corners = [(x - 5, y, 10), (x, y - 5, 10), (x + 5, y, 10), (x, y + 5, 10)]
+        for i, tint in enumerate(("#9adfce", "#70c6bd", "#4eaaa9", "#7acabd")):
+            poly([corners[i], corners[(i + 1) % 4], (x, y, 16)], tint, "#5b9fbb", 0.55)
 
     # Sun and fine orbital guides sit behind the architecture.
     out.extend(
@@ -124,6 +146,8 @@ def draw() -> str:
     building(-58, 35, -39, 37, 143, 9, 8, 6)
     box(-53, 30, -34, 32, 143, 146, "#849be8", "#5970cf", "#e8efff")
     box(-48, -27, -29, -12, 146, 152, "#9fb0e7", "#697fc6", "#f0f5ff")
+    roof_fan(-42, -21, 152.2, 3.5)
+    roof_fan(-33, -21, 152.2, 3.5)
     # Rooftop photovoltaic modules.
     for i in range(4):
         for j in range(3):
@@ -139,6 +163,13 @@ def draw() -> str:
             line((x, y + 7, 149), (x + 10, y + 7, 149), "#92b9ff", 0.55)
     building(60, 119, 2, 65, 67, 5, 5, 4)
     box(65, 114, 7, 60, 67, 70, "#8fa5ef", "#6078d4", "#d8e4ff")
+    box(71, 88, 13, 32, 70, 74, "#8299e3", "#5168bc", "#c2d2ff")
+    roof_fan(79, 22, 74.2, 4)
+    # A planted walkway on the front edge of the campus plinth.
+    for x in range(-140, 120, 16):
+        line((x, 87, 0.5), (x + 7, 87, 0.5), "#f5cf91", 1.1)
+    for x in (-130, -109, -88, -26, -5, 16, 37, 79, 100, 120):
+        tree(x, 76)
     # Architectural callouts.
     out.extend(
         [
