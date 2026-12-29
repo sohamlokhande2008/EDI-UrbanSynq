@@ -1,4 +1,5 @@
 """Embed the repository's Three.js circuit twin in the web workspace."""
+
 from __future__ import annotations
 
 import json

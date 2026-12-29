@@ -35,6 +35,8 @@ ASSETS = {
     "/": ("index.html", "text/html; charset=utf-8"),
     "/styles.css": ("styles.css", "text/css; charset=utf-8"),
     "/app.js": ("app.js", "text/javascript; charset=utf-8"),
+    "/panels.js": ("panels.js", "text/javascript; charset=utf-8"),
+    "/city.svg": ("city.svg", "image/svg+xml"),
 }
 
 
@@ -204,9 +206,7 @@ def scenario(building_id, mode, kind, value, cost=0.0, generation=0.0, exports=0
     elif kind == "self" and generation > 0:
         result = apply_self_consumption(bills, building, tariff)
     else:
-        raise ValueError(
-            "Choose a supported scenario. Solar checks require generation estimates."
-        )
+        raise ValueError("Choose a supported scenario. Solar checks require generation estimates.")
     payback = payback_years(result.cost, result.annual_saving) if result.cost else None
     return {
         "name": result.name,

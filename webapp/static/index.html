@@ -3,97 +3,76 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#122e26">
-  <title>UrbanSynq · Energy workspace</title>
+  <meta name="theme-color" content="#f7f8fc">
+  <title>UrbanSynq — Building intelligence</title>
   <link rel="stylesheet" href="/styles.css">
+  <script defer src="/panels.js"></script>
   <script defer src="/app.js"></script>
 </head>
 <body>
-  <div class="shell">
-    <aside class="sidebar" id="sidebar">
-      <a class="brand" href="#overview" aria-label="UrbanSynq overview">
-        <span class="brand-mark" aria-hidden="true">
-          <svg viewBox="0 0 40 40" fill="none"><path d="M5 24 19 6l15 9-14 19L5 24Z" fill="#C4F36A"/><path d="m5 24 14-9 15 0M19 6l1 13 0 15M5 24l15-5 14-4" stroke="#16372A" stroke-width="2" stroke-linejoin="round"/></svg>
-        </span>
-        <span>Urban<span class="brand-light">Synq</span><small>ENERGY INTELLIGENCE</small></span>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="#overview" aria-label="UrbanSynq home">
+        <svg class="brand-mark" viewBox="0 0 44 44" aria-hidden="true">
+          <rect width="44" height="44" rx="13" fill="#2639c9"/>
+          <path d="m8 18 14-8 14 8-14 8z" fill="#d6e2ff"/>
+          <path d="m8 23 14 8 14-8v4l-14 8-14-8z" fill="#9eb7ff"/>
+          <path d="m8 16 14 8 14-8" stroke="#fff" stroke-width="1.5" fill="none"/>
+        </svg>
+        <span>Urban<span class="brand-accent">Synq</span><small>BUILDING INTELLIGENCE</small></span>
       </a>
-      <div class="side-label">WORKSPACE</div>
-      <nav class="nav" aria-label="Workspace navigation">
-        <button class="nav-item active" data-page="overview"><span data-icon="overview"></span>Overview<span class="nav-dot"></span></button>
-        <button class="nav-item" data-page="calibration"><span data-icon="calibration"></span>Calibration</button>
-        <button class="nav-item" data-page="circuit"><span data-icon="circuit"></span>Circuit view</button>
-        <button class="nav-item" data-page="scenarios"><span data-icon="scenarios"></span>What-if studio</button>
-        <button class="nav-item" data-page="benchmark"><span data-icon="benchmark"></span>Benchmark</button>
+      <nav class="main-nav" aria-label="Main navigation">
+        <a href="#overview" data-page="overview">Overview</a>
+        <a href="#calibration" data-page="calibration">Calibration</a>
+        <a href="#circuit" data-page="circuit">3D twin</a>
+        <a href="#scenarios" data-page="scenarios">Scenarios</a>
+        <a href="#benchmark" data-page="benchmark">Benchmark</a>
       </nav>
-      <div class="sidebar-bottom">
-        <div class="source-card">
-          <div class="source-icon" data-icon="database"></div>
-          <div class="source-title">BDG2 dataset</div>
-          <p>Building Data Genome Project 2</p>
-          <span class="source-status"><i></i> Local data connected</span>
-        </div>
-        <div class="side-foot"><span class="avatar">US</span><span>UrbanSynq workspace<small>Model explorer</small></span></div>
+      <div class="header-actions">
+        <details class="export-menu">
+          <summary aria-label="Export data"><span data-icon="download"></span><span class="export-text">Export</span><span class="tiny-chevron" data-icon="chevron"></span></summary>
+          <div class="menu-panel">
+            <a id="export" href="/api/export"><span data-icon="download"></span> Monthly CSV</a>
+            <a id="report" href="/api/report"><span data-icon="report"></span> PDF report</a>
+          </div>
+        </details>
       </div>
-    </aside>
-    <div class="main-wrap">
-      <header class="topbar">
-        <button class="menu-button" id="menu-button" aria-label="Toggle navigation" aria-expanded="false"><span data-icon="menu"></span></button>
-        <div class="crumb"><span data-icon="layers"></span><span>Workspace</span><b>/</b><strong id="crumb-page">Overview</strong></div>
-        <div class="top-actions">
-          <span class="live-pill"><i></i> BDG2 connected</span>
-          <a class="export-button secondary" id="report" href="/api/report"><span data-icon="report"></span><span>PDF report</span></a>
-          <a class="export-button" id="export" href="/api/export"><span data-icon="download"></span><span>Export CSV</span></a>
-        </div>
-      </header>
-      <main class="content" id="content">
-        <div class="page-heading">
-          <div class="eyebrow"><span class="eyebrow-line"></span> ENERGY INTELLIGENCE</div>
-          <h1 id="page-title">Energy overview</h1>
-          <p id="page-description">Explore measured electricity use and calibrated building models.</p>
-        </div>
-        <section class="building-banner" aria-label="Selected building">
-          <div class="banner-art" aria-hidden="true">
-            <svg viewBox="0 0 340 190" fill="none" preserveAspectRatio="xMidYMid meet">
-              <defs>
-                <pattern id="dots" width="12" height="12" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="1" fill="#BDF278" opacity=".23"/></pattern>
-                <linearGradient id="face" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#69A46C"/><stop offset="1" stop-color="#284F3C"/></linearGradient>
-              </defs>
-              <rect width="340" height="190" fill="url(#dots)"/>
-              <g stroke="#A6DC79" stroke-width="1" opacity=".36">
-                <path d="m3 146 161-92 170 98M3 161l161-92 170 98M3 176l161-92 170 98M3 191l161-92 170 98"/>
-                <path d="m36 176 158-91m-127 109 160-92m-127 110 160-92m-126 110 160-92"/>
-              </g>
-              <g stroke="#C7F378" stroke-width="1.4" stroke-linejoin="round">
-                <path d="m89 116 72-41 72 40-72 42Z" fill="#426F4C"/>
-                <path d="M89 116V69l72 41v47Z" fill="#355F43"/>
-                <path d="m161 110 72-41v46l-72 42Z" fill="url(#face)"/>
-                <path d="m89 69 72-41 72 41-72 41Z" fill="#83B562"/>
-                <path d="m105 69 56-32 56 32-56 32Z" fill="#3B6845"/>
-                <path d="m119 69 42-24 42 24-42 24Z" fill="#72A958"/>
-                <path d="m130 69 31-18 31 18-31 18Z" fill="#B4E273"/>
-                <path d="m141 69 20-12 20 12-20 12Z" fill="#577D4D"/>
-                <path d="m89 82 72 41 72-41M89 95l72 41 72-41M89 108l72 41 72-41"/>
-                <path d="M103 77v47m15-38v47m15-38v47m14-39v46m29-47v47m14-56v47m15-55v46m14-54v46"/>
-                <path d="m58 126 31-18 32 18-32 19Z" fill="#759D57"/>
-                <path d="M58 126v20l31 18v-19Z" fill="#34563D"/>
-                <path d="m89 145 32-19v20l-32 18Z" fill="#52764B"/>
-                <path d="m215 135 35-20 34 19-34 21Z" fill="#759D57"/>
-                <path d="M215 135v20l35 20v-20Z" fill="#34563D"/>
-                <path d="m250 155 34-21v20l-34 21Z" fill="#52764B"/>
-              </g>
-            </svg>
-          </div>
-          <div class="banner-content">
-            <div class="banner-kicker"><span class="pulse"></span> BUILDING WORKSPACE</div>
-            <div class="building-select-wrap"><label class="sr-only" for="building">Select building</label><select id="building" aria-label="Select building"><option>Loading buildings…</option></select><span data-icon="chevron"></span></div>
-            <div class="banner-meta" id="building-meta">Loading BDG2 metadata…</div>
-          </div>
-        </section>
-        <div id="notice" class="notice" role="status" hidden></div>
-        <section id="view" aria-live="polite"></section>
-        <footer class="footer"><span>UrbanSynq / Energy workspace</span><span>BDG2 · Model-assisted analysis</span></footer>
-      </main>
     </div>
-  </div>
+  </header>
+  <main class="workspace">
+    <section class="hero" id="hero">
+      <div class="hero-copy">
+        <div class="eyebrow"><span class="eyebrow-dot"></span> ENERGY WORKSPACE <span class="eyebrow-sep">/</span> BDG2</div>
+        <h1>Building energy,<br><em>in focus.</em></h1>
+        <p>Explore measured electricity, calibrated models and the systems behind each building.</p>
+        <div class="hero-actions">
+          <a class="primary-button" href="#circuit"><span data-icon="cube"></span> Open 3D twin <span data-icon="arrow"></span></a>
+          <a class="text-button" href="#calibration">Inspect model <span data-icon="arrow"></span></a>
+        </div>
+      </div>
+      <div class="hero-visual" aria-hidden="true"><img src="/city.svg" alt="" width="620" height="330"></div>
+      <div class="hero-index" aria-hidden="true">FIG. 01 <span></span> ENERGY MODEL</div>
+    </section>
+    <section class="workspace-bar" id="workspace-bar">
+      <div>
+        <div class="section-kicker"><span></span> <span id="section-kicker">BUILDING SNAPSHOT</span></div>
+        <h2 id="section-title">Energy overview</h2>
+        <p id="context-line">Loading BDG2 building data…</p>
+      </div>
+      <label class="building-picker">
+        <span class="picker-icon" data-icon="building"></span>
+        <span class="picker-text"><small>SELECT BUILDING</small>
+          <select id="building" aria-label="Select building"><option>Loading…</option></select>
+        </span>
+        <span class="picker-chevron" data-icon="chevron"></span>
+      </label>
+    </section>
+    <div id="notice" class="notice" role="status" hidden></div>
+    <div id="view" aria-live="polite"><div class="loading">Loading workspace…</div></div>
+    <footer class="footer">
+      <span><strong>UrbanSynq</strong> / Building intelligence</span>
+      <span><i></i> <span id="data-status">BDG2 data workspace</span></span>
+    </footer>
+  </main>
 </body>
 </html>

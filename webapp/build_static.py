@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import base64
 import json
 import shutil
 from pathlib import Path
@@ -47,31 +48,38 @@ def build(out: Path, single_file: Path | None = None):
     payload = json.dumps(make_snapshot(), separators=(",", ":"), allow_nan=False)
     snapshot = "window.URBANSYNQ_SNAPSHOT=" + payload.replace("<", "\\u003c") + ";"
     out.mkdir(parents=True, exist_ok=True)
-    for name in ("styles.css", "app.js"):
+    for name in ("styles.css", "panels.js", "app.js", "city.svg"):
         shutil.copyfile(STATIC / name, out / name)
     html = (STATIC / "index.html").read_text(encoding="utf-8")
     html = html.replace('href="/styles.css"', 'href="./styles.css"')
+    html = html.replace('src="/city.svg"', 'src="./city.svg"')
     html = html.replace(
-        '<script defer src="/app.js"></script>',
-        '<script src="./snapshot.js"></script>\n  <script defer src="./app.js"></script>',
+        '<script defer src="/panels.js"></script>',
+        '<script src="./snapshot.js"></script>\n  <script defer src="./panels.js"></script>',
+    )
+    html = html.replace(
+        '<script defer src="/app.js"></script>', '<script defer src="./app.js"></script>'
     )
     (out / "index.html").write_text(html, encoding="utf-8")
     (out / "snapshot.js").write_text(snapshot, encoding="utf-8")
     if single_file:
         css = (STATIC / "styles.css").read_text(encoding="utf-8")
-        js = (STATIC / "app.js").read_text(encoding="utf-8")
+        js = "\n".join(
+            (STATIC / name).read_text(encoding="utf-8") for name in ("panels.js", "app.js")
+        )
+        art = base64.b64encode((STATIC / "city.svg").read_bytes()).decode("ascii")
         portable = html.replace(
             '<link rel="stylesheet" href="./styles.css">', "<style>" + css + "</style>"
         )
         portable = portable.replace(
+            'src="./city.svg"', 'src="data:image/svg+xml;base64,' + art + '"'
+        )
+        portable = portable.replace(
             '<script src="./snapshot.js"></script>', "<script>" + snapshot + "</script>"
         )
+        portable = portable.replace('<script defer src="./panels.js"></script>', "")
         portable = portable.replace(
-            '<script defer src="./app.js"></script>', "<script>" + js + "</script>"
-        )
-        # The app is deferred in the multi-file version. Keep the same timing in the portable file.
-        portable = portable.replace(
-            "<script>" + js + "</script>",
+            '<script defer src="./app.js"></script>',
             "<script>document.addEventListener('DOMContentLoaded',function(){"
             + js
             + "});</script>",
