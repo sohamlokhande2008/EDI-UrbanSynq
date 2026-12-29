@@ -12,6 +12,8 @@ pvlib
 duckdb
 pyarrow
 streamlit
+starlette
+uvicorn
 plotly
 reportlab
 matplotlib
@@ -20,3 +22,4 @@ pytest
 pytest-cov
 hypothesis
 ruff
+

@@ -9,6 +9,7 @@ document.querySelectorAll("[data-icon]").forEach(el => { el.innerHTML = icon(el.
 
 const pageInfo = {
   overview: ["BUILDING SNAPSHOT","Energy overview","Measured electricity and model performance for the selected building."],
+  hourly: ["METER DIAGNOSTICS","Hourly electricity","Explore measured demand by weekday and hour."],
   calibration: ["MODEL ANALYSIS","Model calibration","Inspect fitted parameters and monthly differences."],
   circuit: ["ELECTRICAL NETWORK","3D circuit twin","Explore the representative electrical network and edit load assumptions."],
   scenarios: ["DECISION SUPPORT","Scenario studio","Project the effect of changes to demand, power factor and solar capacity."],
@@ -41,7 +42,8 @@ function chartCard() {
     (state.chart === "monthly" ? '<div class="legend"><span><i></i> Measured</span><span><i class="model-line"></i> Modelled</span></div>' :
       '<label class="field">Month<select id="chart-month">' + monthNames.map((m,i) =>
         '<option value="' + i + '"' + (i === state.month ? " selected" : "") + '>' + m + '</option>').join("") +
-        '</select></label>') + '<div class="chart" id="chart"></div></article>';
+        '</select></label>') + '<div class="chart" id="chart"></div>' +
+        '<a class="text-button" href="#hourly">Explore hourly diagnostics '+icon("arrow")+'</a></article>';
 }
 function drawChart() {
   const el = $("#chart");
@@ -129,10 +131,11 @@ function render() {
   const d=state.data;
   $("#context-line").textContent = ["circuit","benchmark"].includes(state.page) ? pageInfo[state.page][2] :
     d.building.usage+" · "+num(d.building.area)+" m² · "+num(d.hours)+" hourly readings";
-  $("#export").href="/api/export?"+params();
-  $("#report").href="/api/report?"+params();
+  $("#export").href="/api/workspace/export?"+params();
+  $("#report").href="/api/workspace/report?"+params();
   if (state.page==="overview") $("#view").innerHTML=overviewView(d);
   if (state.page==="calibration") $("#view").innerHTML=calibrationView(d);
+  if (state.page==="hourly") { $("#view").innerHTML=hourlyView(d); drawDuration(); }
   if (state.page==="circuit") renderCircuit();
   if (state.page==="scenarios") renderScenario();
   if (state.page==="benchmark") renderBenchmark();
@@ -167,6 +170,11 @@ function navigate(page) {
   if (state.data) render();
 }
 document.addEventListener("click", e => {
+  if (e.target.closest("#save-scenario")) { saveScenario(); return; }
+  const remove=e.target.closest("[data-remove-scenario]");
+  if (remove) { state.savedScenarios.splice(Number(remove.dataset.removeScenario),1); notice(); renderComparison(); return; }
+  const heat=e.target.closest("[data-heat]");
+  if (heat) { selectHeat(Number(heat.dataset.heat)); return; }
   const cv=e.target.closest("[data-circuit-view]");
   if (cv) { state.circuitView=cv.dataset.circuitView; renderCircuit(); return; }
   if (e.target.closest("#circuit-zoom")) { state.circuitZoom=!state.circuitZoom; renderCircuit(); return; }
@@ -202,14 +210,18 @@ document.addEventListener("click", e => {
   if (!e.target.closest(".export-menu")) $(".export-menu").open=false;
 });
 document.addEventListener("keydown", e => {
+  const heat=e.target.closest("[data-heat]");
+  if (heat && ["ArrowLeft","ArrowRight","ArrowUp","ArrowDown","Home","End"].includes(e.key)) {
+    e.preventDefault(); moveHeat(Number(heat.dataset.heat),e.key); return;
+  }
   if ((e.key==="Enter" || e.key===" ") && e.target.closest(".circuit-node")) {
     e.preventDefault(); e.target.closest(".circuit-node").dispatchEvent(new MouseEvent("click",{bubbles:true}));
   }
   if (e.key==="Escape") $(".export-menu").open=false;
 });
 document.addEventListener("change", e => {
-  if (e.target.id==="building") { state.building=e.target.value; loadData(); }
-  if (e.target.id==="mode") { state.mode=e.target.value; state.benchmark=null; loadData(); }
+  if (e.target.id==="building") { state.building=e.target.value; state.savedScenarios=[]; loadData(); }
+  if (e.target.id==="mode") { state.mode=e.target.value; state.benchmark=null; state.savedScenarios=[]; loadData(); }
   if (e.target.id==="chart-month") { state.month=Number(e.target.value); drawChart(); }
   if (e.target.id==="scenario-kind") {
     state.kind=e.target.value;
@@ -219,6 +231,7 @@ document.addEventListener("change", e => {
 });
 let timer;
 document.addEventListener("input", e => {
+  if (e.target.id==="duration-range") { updateDuration(Number(e.target.value)); return; }
   if (e.target.id==="scenario-range") {
     state.value=Number(e.target.value);
     $("#range-value").textContent=(state.kind==="pf"?num(state.value,2):num(state.value))+e.target.dataset.unit;
@@ -226,13 +239,15 @@ document.addEventListener("input", e => {
     if (!e.target.reportValidity()) return;
     state[e.target.id==="scenario-cost"?"cost":e.target.id]=Number(e.target.value);
   } else return;
+  state.lastScenario=null; ++state.scenarioRequest;
+  const save=$("#save-scenario"); if (save) save.disabled=true;
   if ($("#sensitivity-output")) $("#sensitivity-output").innerHTML="";
   clearTimeout(timer); timer=setTimeout(updateScenario,160);
 });
 window.addEventListener("hashchange", () => navigate(location.hash.slice(1)));
 let resizeTimer;
 window.addEventListener("resize", () => {
-  clearTimeout(resizeTimer); resizeTimer=setTimeout(drawChart,120);
+  clearTimeout(resizeTimer); resizeTimer=setTimeout(() => { drawChart(); drawDuration(); },120);
 });
 window.addEventListener("message", e => {
   const frame=$("#twin-frame");

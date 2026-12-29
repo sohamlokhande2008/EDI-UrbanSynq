@@ -26,6 +26,7 @@ from urbansynq.scenarios import (
     apply_self_consumption,
     apply_solar_expansion,
 )
+from webapp.diagnostics import hourly_diagnostics
 
 logger = logging.getLogger(__name__)
 ROOT = Path(__file__).resolve().parents[1]
@@ -36,6 +37,7 @@ ASSETS = {
     "/styles.css": ("styles.css", "text/css; charset=utf-8"),
     "/app.js": ("app.js", "text/javascript; charset=utf-8"),
     "/panels.js": ("panels.js", "text/javascript; charset=utf-8"),
+    "/insights.js": ("insights.js", "text/javascript; charset=utf-8"),
     "/city.svg": ("city.svg", "image/svg+xml"),
 }
 
@@ -92,6 +94,7 @@ def overview(building_id, mode):
         "mode": mode,
         "months": months,
         "daily": daily,
+        "diagnostics": hourly_diagnostics(hourly),
         "annual_kwh": sum(m["measured"] for m in months),
         "peak_kva": max(m["peak_kva"] for m in months),
         "annual_bill": sum(m["bill"] for m in months),
@@ -297,6 +300,43 @@ def csv_export(data):
     return out.getvalue().encode("utf-8")
 
 
+def workspace_response(operation, query):
+    """Return a workspace response for both the standalone and ASGI servers."""
+    bid = query.get("building", buildings()[0]["id"])
+    mode = query.get("mode", "ac_vs_rest")
+    if operation == "circuit-scene":
+        from webapp.circuit_scene import circuit_scene_html
+
+        return circuit_scene_html().encode(), "text/html; charset=utf-8", None
+    if operation == "export":
+        return csv_export(overview(bid, mode)), "text/csv; charset=utf-8", "urbansynq-monthly.csv"
+    if operation == "report":
+        return pdf_export(bid, mode), "application/pdf", "urbansynq-report.pdf"
+    if operation == "buildings":
+        data = buildings()
+    elif operation == "overview":
+        data = overview(bid, mode)
+    elif operation == "circuit":
+        factor = float(query.get("factor", "1"))
+        if not math.isfinite(factor) or not 0.25 <= factor <= 2:
+            raise ValueError("Preview factor must be between 0.25 and 2.")
+        data = circuit(query.get("node") or None, factor)
+    elif operation == "benchmark":
+        data = benchmark(mode)
+    elif operation == "scenario":
+        data = scenario(
+            bid, mode, query.get("kind", ""), float(query.get("value", "0")),
+            float(query.get("cost", "0")), float(query.get("generation", "0")),
+            float(query.get("exports", "0")),
+        )
+    elif operation == "sensitivity":
+        data = solar_sensitivity(bid, mode, float(query.get("size", "15")),
+                                 float(query.get("cost", "45000")))
+    else:
+        return None
+    return json.dumps(data, allow_nan=False).encode(), "application/json", None
+
+
 class Handler(BaseHTTPRequestHandler):
     def respond(self, status, body, content_type, filename=None):
         self.send_response(status)
@@ -309,60 +349,22 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         url = urlsplit(self.path)
+        if url.path.startswith("/api/workspace/"):
+            operation = url.path.removeprefix("/api/workspace/")
+        elif url.path.startswith("/api/"):
+            operation = url.path.removeprefix("/api/")
+        else:
+            operation = ""
         if url.path in ASSETS:
             name, mime = ASSETS[url.path]
             return self.respond(200, (STATIC / name).read_bytes(), mime)
-        query = parse_qs(url.query)
-
-        def get(key, default=""):
-            return query.get(key, [default])[0]
-
+        query = {key: values[0] for key, values in parse_qs(url.query).items()}
         try:
-            bid = get("building", buildings()[0]["id"])
-            mode = get("mode", "ac_vs_rest")
-            if url.path == "/api/buildings":
-                data = buildings()
-            elif url.path == "/api/overview":
-                data = overview(bid, mode)
-            elif url.path == "/api/circuit":
-                factor = float(get("factor", "1"))
-                if not math.isfinite(factor) or not 0.25 <= factor <= 2:
-                    raise ValueError("Preview factor must be between 0.25 and 2.")
-                data = circuit(get("node") or None, factor)
-            elif url.path == "/api/circuit-scene":
-                from webapp.circuit_scene import circuit_scene_html
-
-                return self.respond(200, circuit_scene_html().encode(), "text/html; charset=utf-8")
-            elif url.path == "/api/benchmark":
-                data = benchmark(mode)
-            elif url.path == "/api/scenario":
-                data = scenario(
-                    bid,
-                    mode,
-                    get("kind"),
-                    float(get("value", "0")),
-                    float(get("cost", "0")),
-                    float(get("generation", "0")),
-                    float(get("exports", "0")),
-                )
-            elif url.path == "/api/sensitivity":
-                data = solar_sensitivity(
-                    bid, mode, float(get("size", "15")), float(get("cost", "45000"))
-                )
-            elif url.path == "/api/export":
-                return self.respond(
-                    200,
-                    csv_export(overview(bid, mode)),
-                    "text/csv; charset=utf-8",
-                    "urbansynq-monthly.csv",
-                )
-            elif url.path == "/api/report":
-                return self.respond(
-                    200, pdf_export(bid, mode), "application/pdf", "urbansynq-report.pdf"
-                )
-            else:
+            result = workspace_response(operation, query) if operation else None
+            if result is None:
                 return self.respond(404, b"Not found", "text/plain; charset=utf-8")
-            self.respond(200, json.dumps(data, allow_nan=False).encode(), "application/json")
+            body, mime, filename = result
+            self.respond(200, body, mime, filename)
         except (ValueError, KeyError) as exc:
             self.respond(400, json.dumps({"error": str(exc)}).encode(), "application/json")
         except Exception:

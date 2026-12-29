@@ -29,7 +29,8 @@ const monthNames = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct",
 const snapshot = window.URBANSYNQ_SNAPSHOT || null;
 const state = {page:"overview", building:"", mode:"ac_vs_rest", data:null, chart:"monthly", month:0,
   kind:"demand", value:10, cost:50000, generation:0, exports:0, circuit:null, selected:null,
-  preview:null, circuitZoom:false, circuitView:"3d", benchmark:null, request:0, scenarioRequest:0};
+  preview:null, circuitZoom:false, circuitView:"3d", benchmark:null, request:0, scenarioRequest:0,
+  savedScenarios:[], lastScenario:null};
 const pages = {
   overview:["Overview","Energy overview","Explore measured electricity use and calibrated building models."],
   calibration:["Calibration","Model calibration","Inspect fitted parameters, monthly errors and model assumptions."],
@@ -40,7 +41,7 @@ const pages = {
 function params(extra = {}) { return new URLSearchParams({building:state.building, mode:state.mode, ...extra}).toString(); }
 async function api(path, extra = {}) {
   if (snapshot) return snapshotApi(path, extra);
-  const response = await fetch(path + "?" + params(extra));
+  const response = await fetch(path.replace("/api/", "/api/workspace/") + "?" + params(extra));
   const data = await response.json();
   if (!response.ok) throw new Error(data.error || "Unable to load workspace.");
   return data;
@@ -121,7 +122,7 @@ function renderCircuit() {
     tip("Representative circuit", "The 3D twin uses the assumed electrical layout. Load edits are temporary previews and update the scene’s totals and example bill.");
   const frame = $("#twin-frame");
   if (snapshot) frame.srcdoc = snapshot.circuit_scene;
-  else frame.src = "/api/circuit-scene";
+  else frame.src = "/api/workspace/circuit-scene";
 }
 async function renderCircuit2D() {
   const view = $("#view");
@@ -227,12 +228,15 @@ function renderScenario() {
     (kind === "solar" ? '<div class="inline-controls"><button class="action-button ghost" id="sensitivity">Run sensitivity</button></div>' : "") +
     (snapshot ? '<p class="muted" style="margin-top:12px">Run the Python workspace for solar checks and load shifting.</p>' : "") + '</article>' +
     '<article class="card"><h2>Projected impact</h2><p class="card-sub">Modelled against the selected building’s example bills</p>' +
-    '<div id="scenario-output" class="loading">Calculating projection…</div></article></div><div id="sensitivity-output"></div>' +
+    '<div id="scenario-output" class="loading">Calculating projection…</div></article></div>' +
+    '<div id="scenario-comparison"></div><div id="sensitivity-output"></div>' +
     tip("Projection assumptions", "The tariff, power factor and circuit are illustrative. Solar uses an offline clear-sky weather estimate. Savings exclude installation costs. Solar checks require separate generation estimates.");
+  renderComparison();
   updateScenario();
 }
 async function updateScenario() {
   const token = ++state.scenarioRequest;
+  state.lastScenario=null;
   if (["existing","self"].includes(state.kind) && !state.generation) {
     const out = $("#scenario-output");
     if (out) { out.className = "muted"; out.textContent = "Enter an annual solar generation estimate to calculate this scenario."; }
@@ -243,6 +247,8 @@ async function updateScenario() {
       generation:state.generation,exports:state.exports});
     const out = $("#scenario-output");
     if (!out || token !== state.scenarioRequest || state.page !== "scenarios") return;
+    state.lastScenario={kind:state.kind,value:state.value,cost:state.cost,
+      generation:state.generation,exports:state.exports,result:d};
     out.className = "";
     out.innerHTML = '<div class="scenario-result"><span class="metric-label">ESTIMATED ANNUAL SAVING</span><strong>' +
       money(d.annual_saving) + '</strong><span class="muted">Example tariff · INR / year</span></div>' +
@@ -251,10 +257,41 @@ async function updateScenario() {
       '<div class="health-line"><span>Capital cost</span><strong>' + (d.cost == null ? "—" : money(d.cost)) + '</strong></div>' +
       '<div class="health-line"><span>Simple payback</span><strong>' + (d.payback == null ? "—" : num(d.payback,1) + " years") + '</strong></div>' +
       (state.kind === "self" ? '<p class="muted">Self-consumption estimate · ' + num(d.assumptions.self_consumption_pct,1) + '%</p>' :
-        '<p class="muted" style="margin:12px 0 0">All values are projections using the displayed assumptions.</p>');
+        '<p class="muted" style="margin:12px 0 0">All values are projections using the displayed assumptions.</p>') +
+      '<div class="inline-controls"><button class="action-button" id="save-scenario">Add to comparison</button></div>';
   } catch (e) {
     if ($("#scenario-output") && token === state.scenarioRequest) $("#scenario-output").textContent = e.message;
   }
+}
+function saveScenario() {
+  if (!state.lastScenario) return;
+  const entry=state.lastScenario;
+  const key=JSON.stringify([entry.kind,entry.value,entry.cost,entry.generation,entry.exports]);
+  if (state.savedScenarios.some(s => s.key===key)) return;
+  if (state.savedScenarios.length>=4) {
+    notice("Remove a comparison to add another scenario."); return;
+  }
+  state.savedScenarios.push({...entry,key}); notice(); renderComparison();
+}
+function renderComparison() {
+  const out=$("#scenario-comparison");
+  if (!out) return;
+  if (!state.savedScenarios.length) { out.innerHTML=""; return; }
+  const labels={demand:"Demand reduction",pf:"Power factor",solar:"Solar expansion",
+    shift:"Load shifting",existing:"Existing solar",self:"Self-consumption"};
+  const units={demand:"%",pf:"",solar:" kWp",shift:" kWh/mo",existing:"",self:""};
+  out.innerHTML='<article class="card comparison-card"><div class="card-kicker">SESSION COMPARISON</div>'+
+    '<h2>Saved projections</h2><p class="card-sub">Up to four scenarios for the selected building and calibration mode.</p>'+
+    '<div class="table-wrap"><table><thead><tr><th>Scenario</th><th>Annual saving</th><th>Peak kVA</th>'+
+    '<th>Cost</th><th>Payback</th><th></th></tr></thead><tbody>'+
+    state.savedScenarios.map((s,i) => '<tr><td><strong>'+labels[s.kind]+'</strong>'+
+      (["existing","self"].includes(s.kind)?"":" · "+num(s.value,s.kind==="pf"?2:0)+units[s.kind])+
+      (["shift","existing","self"].includes(s.kind)?" · "+num(s.generation)+" kWh solar/yr":"")+
+      '</td><td>'+money(s.result.annual_saving)+'</td><td>'+num(s.result.peak_kva,1)+'</td><td>'+
+      (s.result.cost==null?"—":money(s.result.cost))+'</td><td>'+
+      (s.result.payback==null?"—":num(s.result.payback,1)+" yr")+'</td><td>'+
+      '<button class="remove-scenario" data-remove-scenario="'+i+'" aria-label="Remove '+labels[s.kind]+'">Remove</button></td></tr>'
+    ).join("")+'</tbody></table></div></article>';
 }
 async function runSensitivity() {
   const out = $("#sensitivity-output");

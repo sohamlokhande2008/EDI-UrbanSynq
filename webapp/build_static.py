@@ -48,7 +48,7 @@ def build(out: Path, single_file: Path | None = None):
     payload = json.dumps(make_snapshot(), separators=(",", ":"), allow_nan=False)
     snapshot = "window.URBANSYNQ_SNAPSHOT=" + payload.replace("<", "\\u003c") + ";"
     out.mkdir(parents=True, exist_ok=True)
-    for name in ("styles.css", "panels.js", "app.js", "city.svg"):
+    for name in ("styles.css", "panels.js", "insights.js", "app.js", "city.svg"):
         shutil.copyfile(STATIC / name, out / name)
     html = (STATIC / "index.html").read_text(encoding="utf-8")
     html = html.replace('href="/styles.css"', 'href="./styles.css"')
@@ -60,12 +60,16 @@ def build(out: Path, single_file: Path | None = None):
     html = html.replace(
         '<script defer src="/app.js"></script>', '<script defer src="./app.js"></script>'
     )
+    html = html.replace(
+        '<script defer src="/insights.js"></script>', '<script defer src="./insights.js"></script>'
+    )
     (out / "index.html").write_text(html, encoding="utf-8")
     (out / "snapshot.js").write_text(snapshot, encoding="utf-8")
     if single_file:
         css = (STATIC / "styles.css").read_text(encoding="utf-8")
         js = "\n".join(
-            (STATIC / name).read_text(encoding="utf-8") for name in ("panels.js", "app.js")
+            (STATIC / name).read_text(encoding="utf-8")
+            for name in ("panels.js", "insights.js", "app.js")
         )
         art = base64.b64encode((STATIC / "city.svg").read_bytes()).decode("ascii")
         portable = html.replace(
@@ -78,6 +82,7 @@ def build(out: Path, single_file: Path | None = None):
             '<script src="./snapshot.js"></script>', "<script>" + snapshot + "</script>"
         )
         portable = portable.replace('<script defer src="./panels.js"></script>', "")
+        portable = portable.replace('<script defer src="./insights.js"></script>', "")
         portable = portable.replace(
             '<script defer src="./app.js"></script>',
             "<script>document.addEventListener('DOMContentLoaded',function(){"
