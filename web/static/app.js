@@ -41,7 +41,7 @@
 
   function prepCanvas(canvas, cssH) {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const w = Math.max(240, canvas.parentElement.clientWidth - 4);
+    const w = canvas.getBoundingClientRect().width || 300;
     const h = cssH || Number(canvas.getAttribute("height")) || 240;
     canvas.width = Math.round(w * dpr);
     canvas.height = Math.round(h * dpr);
@@ -114,6 +114,8 @@
       if (state.twin) state.twin.resize();
     } else if (name === "overview" && state.building) {
       drawOverviewCharts();
+    } else if (name === "whatif") {
+      requestAnimationFrame(() => refreshScenarios());
     } else if (name === "benchmark" && state.benchmark) {
       drawBenchmarkCharts();
     }
@@ -307,6 +309,12 @@
     attachHover(canvas, hits);
   }
 
+  function axisNumber(v) {
+    const n = Math.abs(v);
+    return (v < 0 ? "−" : "") + (n >= 10000000 ? (n / 10000000).toFixed(1) + "Cr" :
+      n >= 100000 ? (n / 100000).toFixed(1) + "L" : n >= 1000 ? (n / 1000).toFixed(1) + "k" : Math.round(n));
+  }
+
   function drawBars(canvas, labels, vals, colors, h = 250, limitLine = null, horizontal = false, suffix = "") {
     const { ctx, w, h: H } = prepCanvas(canvas, h);
     const hits = [];
@@ -339,7 +347,7 @@
     for (let i = 0; i <= 4; i++) {
       const v = minV + (span * i) / 4, y = yOf(v);
       ctx.beginPath(); ctx.moveTo(pad.l, y); ctx.lineTo(w - pad.r, y); ctx.stroke();
-      ctx.textAlign = "right"; ctx.fillText(fmt0(v), pad.l - 6, y + 3);
+      ctx.textAlign = "right"; ctx.fillText(axisNumber(v), pad.l - 6, y + 3);
     }
     const zeroY = yOf(0);
     const step = pw / Math.max(1, labels.length), bw = Math.max(8, step * 0.56);
@@ -350,7 +358,8 @@
       ctx.fillStyle = colors[i];
       ctx.beginPath(); ctx.roundRect(x, yTop, bw, bh, 3); ctx.fill();
       ctx.fillStyle = "#71717a"; ctx.textAlign = "center";
-      ctx.fillText(lab, x + bw / 2, H - 14);
+      if (w / labels.length >= 42 || i % Math.ceil(42 * labels.length / w) === 0)
+        ctx.fillText(lab, x + bw / 2, H - 14);
       hits.push({
         x0: pad.l + i * step, x1: pad.l + (i + 1) * step, y0: pad.t, y1: pad.t + ph,
         html: `<strong>${lab}</strong><br>${fmt2(vals[i])}${suffix}`,
@@ -417,7 +426,7 @@
     for (let i = 0; i <= 4; i++) {
       const v = minV + (span * i) / 4, y = yOf(v);
       ctx.beginPath(); ctx.moveTo(pad.l, y); ctx.lineTo(w - pad.r, y); ctx.stroke();
-      ctx.textAlign = "right"; ctx.fillText(fmt0(v), pad.l - 6, y + 3);
+      ctx.textAlign = "right"; ctx.fillText(axisNumber(v), pad.l - 6, y + 3);
     }
     const zy = yOf(0);
     ctx.setLineDash([4, 4]); ctx.strokeStyle = "#52525b";
@@ -436,7 +445,7 @@
       ctx.fillStyle = v >= 0 ? "#10b981" : "#f472b6";
       ctx.beginPath(); ctx.arc(x, y, 3.2, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = "#71717a"; ctx.textAlign = "center";
-      ctx.fillText(labels[i], x, H - 9);
+      if (w >= 450 || i % 2 === 0) ctx.fillText(labels[i], x, H - 9);
       hits.push({ x0: x - 14, x1: x + 14, y0: pad.t, y1: pad.t + ph, html: `<strong>Year ${labels[i]}</strong><br>Cumulative NPV: ₹ ${fmt0(v)}` });
     });
     attachHover(canvas, hits);
@@ -1013,6 +1022,7 @@
   window.addEventListener("resize", () => {
     if (document.querySelector("#view-overview.active")) drawOverviewCharts();
     if (document.querySelector("#view-benchmark.active")) drawBenchmarkCharts();
+    if (document.querySelector("#view-whatif.active")) refreshScenarios();
   });
 
   runBoot(false);
