@@ -1,4 +1,4 @@
-/* UrbanSynq Next-Gen Interactive SPA + Three.js WebGL 3D Twin */
+/* UrbanSynq Minimalist SPA + Three.js WebGL 3D Twin */
 (() => {
   const $ = (id) => document.getElementById(id);
   const state = {
@@ -6,10 +6,13 @@
     benchmark: null,
     building: null,
     mode: "ac_vs_rest",
+    holdout: "spatial",
+    trainMonths: 8,
     selectedBuilding: null,
     selectedTestBuilding: null,
     wiBuilding: null,
     dark3d: true,
+    xray: false,
     hour: 13,
     playingDay: false,
     dayTimer: null,
@@ -17,14 +20,28 @@
     twin: null,
   };
 
-  // ---------- Helpers ----------
   const fmt0 = (v) => Math.round(Number(v) || 0).toLocaleString("en-IN");
   const fmt1 = (v) => (Number(v) || 0).toFixed(1);
+  const fmt2 = (v) => (Number(v) || 0).toFixed(2);
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+  // ---------- Tooltip Helper ----------
+  const tip = $("tooltip");
+  function showTip(e, html) {
+    tip.innerHTML = html;
+    tip.hidden = false;
+    const x = Math.min(window.innerWidth - tip.offsetWidth - 12, e.clientX + 12);
+    const y = Math.max(12, e.clientY - tip.offsetHeight - 10);
+    tip.style.left = x + "px";
+    tip.style.top = y + "px";
+  }
+  function hideTip() {
+    tip.hidden = true;
+  }
 
   function prepCanvas(canvas, cssH) {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const w = Math.max(260, canvas.parentElement.clientWidth - 4);
+    const w = Math.max(240, canvas.parentElement.clientWidth - 4);
     const h = cssH || Number(canvas.getAttribute("height")) || 240;
     canvas.width = Math.round(w * dpr);
     canvas.height = Math.round(h * dpr);
@@ -35,74 +52,55 @@
     return { ctx, w, h };
   }
 
-  // ---------- Loading Interface ----------
-  async function runBootSequence(replayOnly = false) {
+  // ---------- Minimalist Loader ----------
+  async function runBoot(replayOnly = false) {
     const loader = $("loader");
-    const fill = $("loaderFill");
-    const status = $("loaderStatus");
-    const pct = $("loaderPct");
-    const log = $("loaderLog");
-    loader.classList.remove("hidden");
-    log.innerHTML = "";
-    const push = (txt, ok = false) => {
-      const div = document.createElement("div");
-      if (ok) div.className = "ok";
-      div.textContent = txt;
-      log.appendChild(div);
-      log.scrollTop = log.scrollHeight;
-    };
     const setP = (p, msg) => {
-      fill.style.width = p + "%";
-      pct.textContent = p + "%";
-      status.textContent = msg;
+      $("loaderFill").style.width = p + "%";
+      $("loaderPct").textContent = p + "%";
+      $("loaderStatus").textContent = msg;
     };
-
+    loader.classList.remove("hidden");
     try {
-      setP(14, "Initializing BDG2 telemetry engine…");
-      push("[INIT] Starting UrbanSynq API bridge");
-      await sleep(220);
-
+      setP(18, "Loading BDG2 datasets…");
       if (!replayOnly || !state.overview) {
-        setP(38, "Loading 5 train & 3 unseen test buildings…");
-        const ov = await fetch("/api/overview").then((r) => r.json());
-        state.overview = ov;
-        push(`[DATA] Loaded ${ov.all_buildings.length} BDG2 buildings (8,760 hrs each)`, true);
+        state.overview = await fetch("/api/overview").then((r) => r.json());
       } else {
-        setP(38, "Verifying cached BDG2 datasets…");
-        push("[DATA] BDG2 parquet cache verified", true);
-        await sleep(220);
+        await sleep(180);
       }
 
-      setP(64, "Running ASHRAE Guideline 14 benchmark…");
+      setP(56, "Running train / test validation…");
       if (!replayOnly || !state.benchmark) {
-        state.benchmark = await fetch(`/api/benchmark?mode=${state.mode}`).then((r) => r.json());
+        state.benchmark = await fetchBenchmark();
+      } else {
+        await sleep(180);
       }
-      push(`[MODEL] Test CV(RMSE) = ${state.benchmark.test_agg.cv_rmse.toFixed(2)}% · 100% PASS`, true);
-      await sleep(220);
 
-      setP(86, "Preparing Three.js WebGL 3D Twin…");
+      setP(86, "Preparing interface…");
       if (!replayOnly) {
         populateControls();
         await selectOverviewBuilding(state.overview.all_buildings[0]);
         renderBenchmark();
         await refreshScenarios();
+      } else {
+        await sleep(160);
       }
-      push("[WEBGL] Shaders, equipment meshes & conduits ready", true);
-      await sleep(260);
-
-      setP(100, "Launch complete");
-      await sleep(260);
+      setP(100, "Ready");
+      await sleep(180);
     } catch (err) {
-      push("[ERR] " + err.message);
-      status.textContent = "Failed to load data — check server console";
+      $("loaderStatus").textContent = "Error: " + err.message;
       return;
     }
-
     loader.classList.add("hidden");
     if (document.querySelector("#view-twin.active")) initTwinIfNeeded();
   }
 
-  // ---------- View Navigation ----------
+  function fetchBenchmark() {
+    const q = `mode=${state.mode}&holdout=${state.holdout}&train_months=${state.trainMonths}`;
+    return fetch(`/api/benchmark?${q}`).then((r) => r.json());
+  }
+
+  // ---------- Navigation & Shortcuts ----------
   function goView(name) {
     document.querySelectorAll(".nav-btn").forEach((b) =>
       b.classList.toggle("active", b.dataset.view === name)
@@ -110,6 +108,7 @@
     document.querySelectorAll(".view").forEach((v) =>
       v.classList.toggle("active", v.id === "view-" + name)
     );
+    hideTip();
     if (name === "twin") {
       initTwinIfNeeded();
       if (state.twin) state.twin.resize();
@@ -119,18 +118,30 @@
       drawBenchmarkCharts();
     }
   }
-
   document.querySelectorAll(".nav-btn").forEach((b) =>
     b.addEventListener("click", () => goView(b.dataset.view))
   );
   document.querySelectorAll("[data-go]").forEach((b) =>
     b.addEventListener("click", () => goView(b.dataset.go))
   );
-  $("replayLoader").addEventListener("click", () => runBootSequence(true));
+  $("replayLoader").addEventListener("click", () => runBoot(true));
   $("globalTheme").addEventListener("click", () => {
     state.dark3d = !state.dark3d;
-    $("globalTheme").textContent = state.dark3d ? "3D Light" : "3D Dark";
+    $("globalTheme").textContent = state.dark3d ? "Light 3D" : "Dark 3D";
     if (state.twin) state.twin.applyTheme();
+  });
+
+  window.addEventListener("keydown", (e) => {
+    if (["INPUT", "SELECT", "TEXTAREA"].includes(e.target.tagName)) return;
+    if (e.key === "1") goView("overview");
+    else if (e.key === "2") goView("twin");
+    else if (e.key === "3") goView("benchmark");
+    else if (e.key === "4") goView("whatif");
+    else if (state.twin && document.querySelector("#view-twin.active")) {
+      if (e.key.toLowerCase() === "b") state.twin.replayBuild();
+      else if (e.key.toLowerCase() === "r") state.twin.resetCam();
+      else if (e.key === " ") { e.preventDefault(); $("btnPlayDay").click(); }
+    }
   });
 
   // ---------- Populate Controls ----------
@@ -138,9 +149,13 @@
     const ov = state.overview;
     $("kpiTrainCount").textContent = ov.train_meta.length;
     $("kpiTestCount").textContent = ov.test_meta.length;
-    $("kpiTestCv").textContent = ov.test_agg.cv_rmse.toFixed(2) + "%";
-    $("kpiTestR2").textContent = ov.test_agg.r2.toFixed(3);
-    $("overviewScales").textContent = JSON.stringify(ov.learned_scales);
+    $("kpiTestCv").textContent = fmt2(ov.test_agg.cv_rmse) + "%";
+    $("kpiGenGap").textContent = (ov.generalization.cv_rmse_gap >= 0 ? "+" : "") + fmt2(ov.generalization.cv_rmse_gap) + "%";
+    $("kpiGenStatus").textContent = ov.generalization.status;
+    $("kpiTestR2").textContent = `${ov.test_agg.r2.toFixed(3)} · ${Math.round(ov.test_agg.pass_rate)}%`;
+    $("overviewScales").textContent = Object.entries(ov.learned_scales)
+      .map(([k, v]) => `${k}: ${v}`)
+      .join("  ·  ");
 
     const pills = $("buildingPills");
     pills.innerHTML = "";
@@ -149,40 +164,19 @@
       const btn = document.createElement("button");
       btn.className = "bldg-pill";
       btn.dataset.bid = bid;
-      const short = bid.split("_")[0];
-      const tag = trainSet.has(bid) ? "TRAIN" : "TEST";
-      btn.innerHTML = `${short}<span class="tag">${tag}</span>`;
+      btn.innerHTML = `${bid.split("_")[0]}<span class="tag">${trainSet.has(bid) ? "TR" : "TE"}</span>`;
       btn.addEventListener("click", () => selectOverviewBuilding(bid));
       pills.appendChild(btn);
-    });
-
-    const testPick = $("testPick");
-    testPick.innerHTML = "";
-    ov.test_meta.forEach((m) => {
-      const opt = document.createElement("option");
-      opt.value = m.building_id;
-      opt.textContent = `${m.building_id} (${m.primaryspaceusage})`;
-      testPick.appendChild(opt);
-    });
-    state.selectedTestBuilding = ov.test_meta[0].building_id;
-    testPick.addEventListener("change", () => {
-      state.selectedTestBuilding = testPick.value;
-      drawTestForecast();
     });
 
     const wiPick = $("wiPick");
     wiPick.innerHTML = "";
     ov.all_buildings.forEach((bid) => {
       const opt = document.createElement("option");
-      opt.value = bid;
-      opt.textContent = bid;
-      wiPick.appendChild(opt);
+      opt.value = bid; opt.textContent = bid; wiPick.appendChild(opt);
     });
     state.wiBuilding = ov.all_buildings[0];
-    wiPick.addEventListener("change", () => {
-      state.wiBuilding = wiPick.value;
-      refreshScenarios();
-    });
+    wiPick.addEventListener("change", () => { state.wiBuilding = wiPick.value; refreshScenarios(); });
   }
 
   async function selectOverviewBuilding(bid) {
@@ -192,321 +186,462 @@
     );
     const data = await fetch(`/api/building?id=${encodeURIComponent(bid)}`).then((r) => r.json());
     state.building = data;
-    $("bldgMetaSub").textContent =
-      `${bid} · ${data.split.toUpperCase()} · ${data.metadata.primaryspaceusage} · ${fmt0(data.metadata.sqm)} m²`;
+    $("bldgMetaSub").textContent = `${bid} · ${data.split.toUpperCase()} · ${data.metadata.primaryspaceusage} · ${fmt0(data.metadata.sqm)} m²`;
     const badge = $("bldgFitBadge");
     badge.textContent = `CV(RMSE) ${data.cv_rmse}% · ${data.passes_ashrae ? "PASS" : "FAIL"}`;
-    badge.className = "pill " + (data.passes_ashrae ? "pill-ok" : "pill-pink");
+    badge.className = "badge " + (data.passes_ashrae ? "ok" : "fail");
     const peak = Math.max(...data.ldc.map((d) => d.kw));
     $("bldgPeakBadge").textContent = `Peak ${fmt1(peak)} kW`;
     drawOverviewCharts();
   }
 
-  // ---------- Crisp Offline Canvas Charts ----------
-  function drawBarLine(canvas, labels, barVals, lineVals, barColor, lineColor, barName, lineName, h) {
+  // ---------- Minimalist Canvas Charts with Hover Tooltips ----------
+  function attachHover(canvas, regions) {
+    canvas.onmousemove = (e) => {
+      const r = canvas.getBoundingClientRect();
+      const mx = e.clientX - r.left, my = e.clientY - r.top;
+      const hit = regions.find((g) => mx >= g.x0 && mx <= g.x1 && my >= g.y0 && my <= g.y1);
+      if (hit) showTip(e, hit.html);
+      else hideTip();
+    };
+    canvas.onmouseleave = hideTip;
+  }
+
+  function drawBarLine(canvas, labels, bars, line, barCol, lineCol, h = 240, barLabel = "Measured", lineLabel = "Model") {
     const { ctx, w, h: H } = prepCanvas(canvas, h);
-    const pad = { l: 52, r: 16, t: 28, b: 34 };
+    const pad = { l: 48, r: 12, t: 18, b: 28 };
     const pw = w - pad.l - pad.r, ph = H - pad.t - pad.b;
-    const maxV = Math.max(1, ...barVals, ...lineVals) * 1.15;
-
-    // Gridlines
-    ctx.strokeStyle = "rgba(148,163,184,0.14)";
-    ctx.lineWidth = 1;
-    ctx.font = "10.5px ui-monospace, monospace";
-    ctx.fillStyle = "#64748b";
-    for (let i = 0; i <= 4; i++) {
-      const y = pad.t + ph - (ph * i) / 4;
-      ctx.beginPath(); ctx.moveTo(pad.l, y); ctx.lineTo(w - pad.r, y); ctx.stroke();
-      ctx.textAlign = "right";
-      ctx.fillText(fmt0((maxV * i) / 4), pad.l - 6, y + 3);
-    }
-
-    const step = pw / labels.length;
-    const bw = Math.max(8, step * 0.56);
-    labels.forEach((lab, i) => {
-      const x = pad.l + i * step + (step - bw) / 2;
-      const bh = (barVals[i] / maxV) * ph;
-      ctx.fillStyle = barColor;
-      ctx.beginPath();
-      ctx.roundRect(x, pad.t + ph - bh, bw, bh, [4, 4, 0, 0]);
-      ctx.fill();
-      ctx.fillStyle = "#64748b";
-      ctx.textAlign = "center";
-      ctx.fillText(String(lab).slice(-5), pad.l + i * step + step / 2, H - 12);
-    });
-
-    // Line overlay
-    ctx.strokeStyle = lineColor; ctx.lineWidth = 2.6;
-    ctx.beginPath();
-    lineVals.forEach((v, i) => {
-      const x = pad.l + i * step + step / 2;
-      const y = pad.t + ph - (v / maxV) * ph;
-      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
-    });
-    ctx.stroke();
-    lineVals.forEach((v, i) => {
-      const x = pad.l + i * step + step / 2;
-      const y = pad.t + ph - (v / maxV) * ph;
-      ctx.fillStyle = lineColor;
-      ctx.beginPath(); ctx.arc(x, y, 3.6, 0, Math.PI * 2); ctx.fill();
-    });
-
-    // Legend
-    ctx.textAlign = "left"; ctx.font = "11px sans-serif";
-    ctx.fillStyle = barColor; ctx.fillRect(pad.l, 8, 10, 10);
-    ctx.fillStyle = "#cbd5e1"; ctx.fillText(barName, pad.l + 15, 17);
-    ctx.fillStyle = lineColor; ctx.fillRect(pad.l + 125, 8, 10, 10);
-    ctx.fillStyle = "#cbd5e1"; ctx.fillText(lineName, pad.l + 140, 17);
-  }
-
-  function drawLdc(canvas, ldc) {
-    const { ctx, w, h } = prepCanvas(canvas, 250);
-    const pad = { l: 48, r: 16, t: 20, b: 32 };
-    const pw = w - pad.l - pad.r, ph = h - pad.t - pad.b;
-    const maxKw = Math.max(1, ...ldc.map((d) => d.kw)) * 1.1;
-
-    ctx.strokeStyle = "rgba(148,163,184,0.14)";
-    ctx.font = "10.5px ui-monospace, monospace"; ctx.fillStyle = "#64748b";
-    for (let i = 0; i <= 4; i++) {
-      const y = pad.t + ph - (ph * i) / 4;
-      ctx.beginPath(); ctx.moveTo(pad.l, y); ctx.lineTo(w - pad.r, y); ctx.stroke();
-      ctx.textAlign = "right"; ctx.fillText(fmt0((maxKw * i) / 4), pad.l - 6, y + 3);
-    }
-
-    ctx.beginPath();
-    ldc.forEach((pt, i) => {
-      const x = pad.l + (i / (ldc.length - 1)) * pw;
-      const y = pad.t + ph - (pt.kw / maxKw) * ph;
-      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
-    });
-    const grad = ctx.createLinearGradient(0, pad.t, 0, pad.t + ph);
-    grad.addColorStop(0, "rgba(34,211,238,0.45)");
-    grad.addColorStop(1, "rgba(34,211,238,0.02)");
-    ctx.lineTo(w - pad.r, pad.t + ph); ctx.lineTo(pad.l, pad.t + ph); ctx.closePath();
-    ctx.fillStyle = grad; ctx.fill();
-
-    ctx.strokeStyle = "#22d3ee"; ctx.lineWidth = 2.4;
-    ctx.beginPath();
-    ldc.forEach((pt, i) => {
-      const x = pad.l + (i / (ldc.length - 1)) * pw;
-      const y = pad.t + ph - (pt.kw / maxKw) * ph;
-      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
-    });
-    ctx.stroke();
-
-    ctx.textAlign = "center"; ctx.fillStyle = "#64748b";
-    ctx.fillText("0 h", pad.l, h - 10);
-    ctx.fillText("4,380 h", pad.l + pw / 2, h - 10);
-    ctx.fillText("8,760 h", w - pad.r - 14, h - 10);
-  }
-
-  function drawHeatmap(canvas, matrix) {
-    const { ctx, w, h } = prepCanvas(canvas, 200);
-    const days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-    const pad = { l: 42, r: 14, t: 10, b: 26 };
-    const cw = (w - pad.l - pad.r) / 24;
-    const ch = (h - pad.t - pad.b) / 7;
-    const flat = matrix.flat();
-    const minV = Math.min(...flat), maxV = Math.max(minV + 1, ...flat);
-
-    matrix.forEach((row, r) => {
-      ctx.fillStyle = "#94a3b8"; ctx.font = "11px sans-serif"; ctx.textAlign = "right";
-      ctx.fillText(days[r], pad.l - 8, pad.t + r * ch + ch / 2 + 4);
-      row.forEach((val, c) => {
-        const t = (val - minV) / (maxV - minV);
-        const hue = 220 - t * 185; // deep blue -> cyan -> emerald -> amber
-        const light = 16 + t * 44;
-        ctx.fillStyle = `hsl(${hue}, 82%, ${light}%)`;
-        ctx.fillRect(pad.l + c * cw + 1, pad.t + r * ch + 1, cw - 2, ch - 2);
-      });
-    });
-
-    ctx.fillStyle = "#64748b"; ctx.font = "10px ui-monospace, monospace"; ctx.textAlign = "center";
-    for (let hr = 0; hr < 24; hr += 3) {
-      ctx.fillText(String(hr).padStart(2, "0") + ":00", pad.l + hr * cw + cw / 2, h - 8);
-    }
-  }
-
-  function drawSimpleBars(canvas, labels, vals, colors, h, limitLine = null, horizontal = false) {
-    const { ctx, w, h: H } = prepCanvas(canvas, h);
-    if (horizontal) {
-      const pad = { l: 170, r: 52, t: 12, b: 20 };
-      const pw = w - pad.l - pad.r, ph = H - pad.t - pad.b;
-      const maxV = Math.max(1, ...vals) * 1.15;
-      const step = ph / labels.length;
-      const bh = Math.max(10, step * 0.62);
-      labels.forEach((lab, i) => {
-        const y = pad.t + i * step + (step - bh) / 2;
-        const bw = (vals[i] / maxV) * pw;
-        ctx.fillStyle = "#cbd5e1"; ctx.font = "11px sans-serif"; ctx.textAlign = "right";
-        ctx.fillText(lab, pad.l - 10, y + bh / 2 + 4);
-        ctx.fillStyle = colors[i];
-        ctx.beginPath(); ctx.roundRect(pad.l, y, bw, bh, [0, 6, 6, 0]); ctx.fill();
-        ctx.fillStyle = "#e2e8f0"; ctx.textAlign = "left";
-        ctx.fillText(fmt1(vals[i]), pad.l + bw + 6, y + bh / 2 + 4);
-      });
-      return;
-    }
-
-    const pad = { l: 46, r: 16, t: 22, b: 44 };
-    const pw = w - pad.l - pad.r, ph = H - pad.t - pad.b;
-    const maxV = Math.max(limitLine ? limitLine * 1.15 : 1, ...vals) * 1.18;
-
-    ctx.strokeStyle = "rgba(148,163,184,0.14)";
-    ctx.font = "10.5px ui-monospace, monospace"; ctx.fillStyle = "#64748b";
+    const maxV = Math.max(1, ...bars, ...line) * 1.14;
+    ctx.strokeStyle = "#1f1f24"; ctx.lineWidth = 1;
+    ctx.font = "10.5px ui-monospace, monospace"; ctx.fillStyle = "#71717a";
     for (let i = 0; i <= 4; i++) {
       const y = pad.t + ph - (ph * i) / 4;
       ctx.beginPath(); ctx.moveTo(pad.l, y); ctx.lineTo(w - pad.r, y); ctx.stroke();
       ctx.textAlign = "right"; ctx.fillText(fmt0((maxV * i) / 4), pad.l - 6, y + 3);
     }
-
-    const step = pw / labels.length;
-    const bw = Math.max(12, step * 0.56);
+    const step = pw / Math.max(1, labels.length);
+    const bw = Math.max(6, step * 0.56);
+    const hits = [];
     labels.forEach((lab, i) => {
       const x = pad.l + i * step + (step - bw) / 2;
-      const v = Math.max(0, vals[i]);
-      const bh = (v / maxV) * ph;
-      ctx.fillStyle = colors[i];
-      ctx.beginPath(); ctx.roundRect(x, pad.t + ph - bh, bw, bh, [5, 5, 0, 0]); ctx.fill();
-      ctx.fillStyle = "#e2e8f0"; ctx.textAlign = "center";
-      ctx.fillText(fmt1(vals[i]), x + bw / 2, pad.t + ph - bh - 5);
-      ctx.fillStyle = "#94a3b8";
-      ctx.fillText(lab, x + bw / 2, H - 16);
+      const bh = (bars[i] / maxV) * ph;
+      ctx.fillStyle = barCol;
+      ctx.beginPath(); ctx.roundRect(x, pad.t + ph - bh, bw, bh, [3, 3, 0, 0]); ctx.fill();
+      ctx.fillStyle = "#71717a"; ctx.textAlign = "center";
+      ctx.fillText(String(lab).slice(-5), pad.l + i * step + step / 2, H - 9);
+      const errPct = bars[i] ? ((bars[i] - line[i]) / bars[i]) * 100 : 0;
+      hits.push({
+        x0: pad.l + i * step, x1: pad.l + (i + 1) * step, y0: pad.t, y1: pad.t + ph,
+        html: `<strong>${lab}</strong><br>${barLabel}: ${fmt0(bars[i])} kWh<br>${lineLabel}: ${fmt0(line[i])} kWh<br>Error: ${errPct >= 0 ? "+" : ""}${errPct.toFixed(1)}%`,
+      });
     });
+    ctx.strokeStyle = lineCol; ctx.lineWidth = 2;
+    ctx.beginPath();
+    line.forEach((v, i) => {
+      const x = pad.l + i * step + step / 2, y = pad.t + ph - (v / maxV) * ph;
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    });
+    ctx.stroke();
+    line.forEach((v, i) => {
+      const x = pad.l + i * step + step / 2, y = pad.t + ph - (v / maxV) * ph;
+      ctx.fillStyle = lineCol; ctx.beginPath(); ctx.arc(x, y, 3, 0, Math.PI * 2); ctx.fill();
+    });
+    attachHover(canvas, hits);
+  }
 
-    if (limitLine !== null) {
-      const ly = pad.t + ph - (limitLine / maxV) * ph;
-      ctx.setLineDash([6, 5]); ctx.strokeStyle = "#f59e0b"; ctx.lineWidth = 1.8;
-      ctx.beginPath(); ctx.moveTo(pad.l, ly); ctx.lineTo(w - pad.r, ly); ctx.stroke();
-      ctx.setLineDash([]);
-      ctx.fillStyle = "#f59e0b"; ctx.textAlign = "right";
-      ctx.fillText(`ASHRAE Limit (${limitLine}%)`, w - pad.r, ly - 5);
+  function drawLdc(canvas, ldc) {
+    const { ctx, w, h } = prepCanvas(canvas, 240);
+    const pad = { l: 44, r: 12, t: 16, b: 28 };
+    const pw = w - pad.l - pad.r, ph = h - pad.t - pad.b;
+    const maxKw = Math.max(1, ...ldc.map((d) => d.kw)) * 1.1;
+    ctx.strokeStyle = "#1f1f24"; ctx.font = "10.5px ui-monospace, monospace"; ctx.fillStyle = "#71717a";
+    for (let i = 0; i <= 4; i++) {
+      const y = pad.t + ph - (ph * i) / 4;
+      ctx.beginPath(); ctx.moveTo(pad.l, y); ctx.lineTo(w - pad.r, y); ctx.stroke();
+      ctx.textAlign = "right"; ctx.fillText(fmt0((maxKw * i) / 4), pad.l - 6, y + 3);
     }
+    ctx.beginPath();
+    ldc.forEach((pt, i) => {
+      const x = pad.l + (i / (ldc.length - 1)) * pw, y = pad.t + ph - (pt.kw / maxKw) * ph;
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    });
+    ctx.lineTo(w - pad.r, pad.t + ph); ctx.lineTo(pad.l, pad.t + ph); ctx.closePath();
+    ctx.fillStyle = "rgba(34, 211, 238, 0.12)"; ctx.fill();
+    ctx.strokeStyle = "#22d3ee"; ctx.lineWidth = 2;
+    ctx.beginPath();
+    ldc.forEach((pt, i) => {
+      const x = pad.l + (i / (ldc.length - 1)) * pw, y = pad.t + ph - (pt.kw / maxKw) * ph;
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    });
+    ctx.stroke();
+    ctx.textAlign = "center"; ctx.fillStyle = "#71717a";
+    ctx.fillText("0 h", pad.l, h - 9);
+    ctx.fillText("4,380 h", pad.l + pw / 2, h - 9);
+    ctx.fillText("8,760 h", w - pad.r - 12, h - 9);
+  }
+
+  function drawHeatmap(canvas, matrix) {
+    const { ctx, w, h } = prepCanvas(canvas, 190);
+    const days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+    const pad = { l: 40, r: 10, t: 8, b: 24 };
+    const cw = (w - pad.l - pad.r) / 24, ch = (h - pad.t - pad.b) / 7;
+    const flat = matrix.flat();
+    const minV = Math.min(...flat), maxV = Math.max(minV + 1, ...flat);
+    const hits = [];
+    matrix.forEach((row, r) => {
+      ctx.fillStyle = "#71717a"; ctx.font = "11px sans-serif"; ctx.textAlign = "right";
+      ctx.fillText(days[r], pad.l - 8, pad.t + r * ch + ch / 2 + 4);
+      row.forEach((val, c) => {
+        const t = (val - minV) / (maxV - minV);
+        const x = pad.l + c * cw, y = pad.t + r * ch;
+        ctx.fillStyle = `rgba(34, 211, 238, ${(0.08 + t * 0.85).toFixed(2)})`;
+        ctx.fillRect(x + 1, y + 1, cw - 2, ch - 2);
+        hits.push({
+          x0: x, x1: x + cw, y0: y, y1: y + ch,
+          html: `<strong>${days[r]} ${String(c).padStart(2, "0")}:00</strong><br>${fmt1(val)} kWh avg`,
+        });
+      });
+    });
+    ctx.fillStyle = "#71717a"; ctx.font = "10px ui-monospace, monospace"; ctx.textAlign = "center";
+    for (let hr = 0; hr < 24; hr += 3) ctx.fillText(String(hr).padStart(2, "0"), pad.l + hr * cw + cw / 2, h - 7);
+    attachHover(canvas, hits);
+  }
+
+  function drawBars(canvas, labels, vals, colors, h = 250, limitLine = null, horizontal = false, suffix = "") {
+    const { ctx, w, h: H } = prepCanvas(canvas, h);
+    const hits = [];
+    if (horizontal) {
+      const pad = { l: 175, r: 46, t: 10, b: 14 };
+      const pw = w - pad.l - pad.r, ph = H - pad.t - pad.b;
+      const maxV = Math.max(1, ...vals) * 1.15;
+      const step = ph / Math.max(1, labels.length), bh = Math.max(8, step * 0.58);
+      labels.forEach((lab, i) => {
+        const y = pad.t + i * step + (step - bh) / 2, bw = (vals[i] / maxV) * pw;
+        ctx.fillStyle = "#a1a1aa"; ctx.font = "11px sans-serif"; ctx.textAlign = "right";
+        ctx.fillText(lab, pad.l - 10, y + bh / 2 + 4);
+        ctx.fillStyle = colors[i];
+        ctx.beginPath(); ctx.roundRect(pad.l, y, bw, bh, [0, 3, 3, 0]); ctx.fill();
+        ctx.fillStyle = "#e4e4e7"; ctx.textAlign = "left";
+        ctx.fillText(fmt1(vals[i]), pad.l + bw + 6, y + bh / 2 + 4);
+        hits.push({ x0: pad.l, x1: w - pad.r, y0: y, y1: y + bh, html: `<strong>${lab}</strong><br>${fmt1(vals[i])}${suffix}` });
+      });
+      attachHover(canvas, hits);
+      return;
+    }
+    const pad = { l: 44, r: 12, t: 18, b: 38 };
+    const pw = w - pad.l - pad.r, ph = H - pad.t - pad.b;
+    const minV = Math.min(0, ...vals);
+    const maxV = Math.max(limitLine ? limitLine * 1.15 : 1, ...vals) * 1.15;
+    const span = Math.max(1e-6, maxV - minV);
+    const yOf = (v) => pad.t + ph - ((v - minV) / span) * ph;
+
+    ctx.strokeStyle = "#1f1f24"; ctx.font = "10.5px ui-monospace, monospace"; ctx.fillStyle = "#71717a";
+    for (let i = 0; i <= 4; i++) {
+      const v = minV + (span * i) / 4, y = yOf(v);
+      ctx.beginPath(); ctx.moveTo(pad.l, y); ctx.lineTo(w - pad.r, y); ctx.stroke();
+      ctx.textAlign = "right"; ctx.fillText(fmt0(v), pad.l - 6, y + 3);
+    }
+    const zeroY = yOf(0);
+    const step = pw / Math.max(1, labels.length), bw = Math.max(8, step * 0.56);
+    labels.forEach((lab, i) => {
+      const x = pad.l + i * step + (step - bw) / 2;
+      const yTop = Math.min(zeroY, yOf(vals[i]));
+      const bh = Math.max(2, Math.abs(zeroY - yOf(vals[i])));
+      ctx.fillStyle = colors[i];
+      ctx.beginPath(); ctx.roundRect(x, yTop, bw, bh, 3); ctx.fill();
+      ctx.fillStyle = "#71717a"; ctx.textAlign = "center";
+      ctx.fillText(lab, x + bw / 2, H - 14);
+      hits.push({
+        x0: pad.l + i * step, x1: pad.l + (i + 1) * step, y0: pad.t, y1: pad.t + ph,
+        html: `<strong>${lab}</strong><br>${fmt2(vals[i])}${suffix}`,
+      });
+    });
+    if (limitLine !== null) {
+      [limitLine].forEach((lim) => {
+        const ly = yOf(lim);
+        ctx.setLineDash([5, 4]); ctx.strokeStyle = "#f59e0b"; ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.moveTo(pad.l, ly); ctx.lineTo(w - pad.r, ly); ctx.stroke();
+        ctx.setLineDash([]);
+      });
+    }
+    attachHover(canvas, hits);
+  }
+
+  function drawParity(canvas, buildings) {
+    const { ctx, w, h } = prepCanvas(canvas, 250);
+    const pad = { l: 50, r: 16, t: 16, b: 30 };
+    const pw = w - pad.l - pad.r, ph = h - pad.t - pad.b;
+    const allPts = [];
+    buildings.forEach((b) =>
+      b.measured.forEach((m, i) => allPts.push({ m, p: b.predicted[i], split: b.split, id: b.building_id, mo: b.months[i] }))
+    );
+    const maxV = Math.max(1, ...allPts.map((x) => Math.max(x.m, x.p))) * 1.08;
+    const xOf = (v) => pad.l + (v / maxV) * pw;
+    const yOf = (v) => pad.t + ph - (v / maxV) * ph;
+
+    ctx.strokeStyle = "#1f1f24"; ctx.font = "10px ui-monospace, monospace"; ctx.fillStyle = "#71717a";
+    for (let i = 0; i <= 4; i++) {
+      const y = pad.t + ph - (ph * i) / 4;
+      ctx.beginPath(); ctx.moveTo(pad.l, y); ctx.lineTo(w - pad.r, y); ctx.stroke();
+      ctx.textAlign = "right"; ctx.fillText(fmt0((maxV * i) / 4), pad.l - 6, y + 3);
+    }
+    // Ideal y = x diagonal
+    ctx.setLineDash([5, 4]); ctx.strokeStyle = "#52525b"; ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.moveTo(xOf(0), yOf(0)); ctx.lineTo(xOf(maxV), yOf(maxV)); ctx.stroke();
+    ctx.setLineDash([]);
+
+    const hits = [];
+    allPts.forEach((pt) => {
+      const x = xOf(pt.m), y = yOf(pt.p);
+      ctx.fillStyle = pt.split === "train" ? "rgba(34,211,238,0.75)" : "rgba(244,114,182,0.85)";
+      ctx.beginPath(); ctx.arc(x, y, 3.6, 0, Math.PI * 2); ctx.fill();
+      hits.push({
+        x0: x - 5, x1: x + 5, y0: y - 5, y1: y + 5,
+        html: `<strong>${pt.id.split("_")[0]} · ${pt.mo}</strong> (${pt.split.toUpperCase()})<br>Actual: ${fmt0(pt.m)} kWh<br>Model: ${fmt0(pt.p)} kWh`,
+      });
+    });
+    attachHover(canvas, hits);
+  }
+
+  function drawLineArea(canvas, labels, vals, h = 250) {
+    const { ctx, w, h: H } = prepCanvas(canvas, h);
+    const pad = { l: 58, r: 14, t: 18, b: 28 };
+    const pw = w - pad.l - pad.r, ph = H - pad.t - pad.b;
+    const minV = Math.min(0, ...vals) * 1.1;
+    const maxV = Math.max(1000, ...vals) * 1.12;
+    const span = Math.max(1, maxV - minV);
+    const yOf = (v) => pad.t + ph - ((v - minV) / span) * ph;
+    const xOf = (i) => pad.l + (i / Math.max(1, labels.length - 1)) * pw;
+
+    ctx.strokeStyle = "#1f1f24"; ctx.font = "10.5px ui-monospace, monospace"; ctx.fillStyle = "#71717a";
+    for (let i = 0; i <= 4; i++) {
+      const v = minV + (span * i) / 4, y = yOf(v);
+      ctx.beginPath(); ctx.moveTo(pad.l, y); ctx.lineTo(w - pad.r, y); ctx.stroke();
+      ctx.textAlign = "right"; ctx.fillText(fmt0(v), pad.l - 6, y + 3);
+    }
+    const zy = yOf(0);
+    ctx.setLineDash([4, 4]); ctx.strokeStyle = "#52525b";
+    ctx.beginPath(); ctx.moveTo(pad.l, zy); ctx.lineTo(w - pad.r, zy); ctx.stroke();
+    ctx.setLineDash([]);
+
+    ctx.strokeStyle = vals[vals.length - 1] >= 0 ? "#10b981" : "#f472b6";
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    vals.forEach((v, i) => { if (i === 0) ctx.moveTo(xOf(i), yOf(v)); else ctx.lineTo(xOf(i), yOf(v)); });
+    ctx.stroke();
+
+    const hits = [];
+    vals.forEach((v, i) => {
+      const x = xOf(i), y = yOf(v);
+      ctx.fillStyle = v >= 0 ? "#10b981" : "#f472b6";
+      ctx.beginPath(); ctx.arc(x, y, 3.2, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "#71717a"; ctx.textAlign = "center";
+      ctx.fillText(labels[i], x, H - 9);
+      hits.push({ x0: x - 14, x1: x + 14, y0: pad.t, y1: pad.t + ph, html: `<strong>Year ${labels[i]}</strong><br>Cumulative NPV: ₹ ${fmt0(v)}` });
+    });
+    attachHover(canvas, hits);
   }
 
   function drawOverviewCharts() {
     const b = state.building;
     if (!b) return;
-    drawBarLine($("chartMonthly"), b.months, b.measured, b.simulated, "#10b981", "#818cf8", "Measured", "Calibrated", 250);
+    drawBarLine($("chartMonthly"), b.months, b.measured, b.simulated, "rgba(34,211,238,0.65)", "#10b981", 240);
     drawLdc($("chartLdc"), b.ldc);
     drawHeatmap($("chartHeatmap"), b.heatmap);
   }
 
-  // ---------- Benchmark Lab ----------
-  document.querySelectorAll(".mode-btn").forEach((btn) =>
-    btn.addEventListener("click", async () => {
-      document.querySelectorAll(".mode-btn").forEach((b) => b.classList.remove("active"));
+  // ---------- Train / Test Lab ----------
+  async function reloadBenchmark() {
+    state.benchmark = await fetchBenchmark();
+    renderBenchmark();
+  }
+  document.querySelectorAll("#modeSwitch .seg-btn").forEach((btn) =>
+    btn.addEventListener("click", () => {
+      document.querySelectorAll("#modeSwitch .seg-btn").forEach((b) => b.classList.remove("active"));
       btn.classList.add("active");
       state.mode = btn.dataset.mode;
-      state.benchmark = await fetch(`/api/benchmark?mode=${state.mode}`).then((r) => r.json());
-      renderBenchmark();
+      reloadBenchmark();
     })
   );
-
-  function renderMetaTable(el, rows) {
-    el.innerHTML =
-      "<thead><tr><th>Building</th><th>Type</th><th>Area (m²)</th><th>Mean kW</th></tr></thead><tbody>" +
-      rows
-        .map(
-          (m) =>
-            `<tr><td>${m.building_id}</td><td>${m.primaryspaceusage}</td><td>${fmt0(m.sqm)}</td><td>${fmt1(m.mean_kwh)}</td></tr>`
-        )
-        .join("") +
-      "</tbody>";
-  }
+  document.querySelectorAll("#holdoutSwitch .seg-btn").forEach((btn) =>
+    btn.addEventListener("click", () => {
+      document.querySelectorAll("#holdoutSwitch .seg-btn").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      state.holdout = btn.dataset.holdout;
+      $("temporalBar").hidden = state.holdout !== "temporal";
+      reloadBenchmark();
+    })
+  );
+  $("slTrainMonths").addEventListener("input", (e) => {
+    state.trainMonths = parseInt(e.target.value, 10);
+    $("valTrainMonths").textContent = state.trainMonths + " mo";
+    reloadBenchmark();
+  });
 
   function renderBenchmark() {
     const bm = state.benchmark;
     if (!bm) return;
-    $("bmTrainCv").textContent = bm.train_agg.cv_rmse.toFixed(2) + "%";
-    $("bmTrainR2").textContent = `Mean R² = ${bm.train_agg.r2.toFixed(3)}`;
-    $("bmTestCv").textContent = bm.test_agg.cv_rmse.toFixed(2) + "%";
-    $("bmTestR2").textContent = `Mean R² = ${bm.test_agg.r2.toFixed(3)}`;
-    $("bmTestNmbe").textContent = bm.test_agg.nmbe.toFixed(2) + "%";
-    $("bmPassRate").textContent = bm.test_agg.pass_rate.toFixed(0) + "%";
-    renderMetaTable($("tblTrain"), state.overview.train_meta);
-    renderMetaTable($("tblTest"), state.overview.test_meta);
+    $("bmTrainCv").textContent = fmt2(bm.train_agg.cv_rmse) + "%";
+    $("bmTrainSub").textContent = `${bm.train_agg.count} sets · R² ${bm.train_agg.r2.toFixed(3)} · MAE ${fmt0(bm.train_agg.mae_kwh)}`;
+    $("bmTestCv").textContent = fmt2(bm.test_agg.cv_rmse) + "%";
+    $("bmTestSub").textContent = `${bm.test_agg.count} sets · R² ${bm.test_agg.r2.toFixed(3)} · MAE ${fmt0(bm.test_agg.mae_kwh)}`;
+    const g = bm.generalization.cv_rmse_gap;
+    $("bmGap").textContent = (g >= 0 ? "+" : "") + fmt2(g) + "%";
+    $("bmGapSub").textContent = `${bm.generalization.status} (Test − Train CV)`;
+    $("bmTestNmbe").textContent = `${fmt2(bm.test_agg.nmbe)}% / ${fmt2(bm.test_agg.mape_pct)}%`;
+    $("bmPassRate").textContent = `${Math.round(bm.test_agg.pass_rate)}% ASHRAE 14 PASS`;
+    $("dlResults").href = `/api/download/results.csv?mode=${bm.mode}&holdout=${bm.holdout}&train_months=${bm.train_months}`;
+
+    // Parameter stability table
+    $("tblParams").innerHTML =
+      "<thead><tr><th>Parameter</th><th>Mean (Frozen)</th><th>Std</th><th>Range</th><th>CV %</th></tr></thead><tbody>" +
+      bm.param_stats
+        .map(
+          (p) =>
+            `<tr><td><code>${p.param}</code></td><td class="num">${p.mean.toFixed(4)}</td><td class="num">${p.std.toFixed(4)}</td><td class="num">${p.min.toFixed(3)}–${p.max.toFixed(3)}</td><td class="num">${p.cv_pct}%</td></tr>`
+        )
+        .join("") +
+      "</tbody>";
+
+    // Test selector
+    const testPick = $("testPick");
+    testPick.innerHTML = "";
+    bm.test_records.forEach((r) => {
+      const opt = document.createElement("option");
+      opt.value = r.building_id;
+      opt.textContent = `${r.building_id} (${r.usage})`;
+      testPick.appendChild(opt);
+    });
+    if (!bm.test_records.some((r) => r.building_id === state.selectedTestBuilding)) {
+      state.selectedTestBuilding = bm.test_records[0].building_id;
+    }
+    testPick.value = state.selectedTestBuilding;
+    testPick.onchange = () => { state.selectedTestBuilding = testPick.value; drawTestForecastAndResid(); };
+
+    // Evaluation matrix
+    $("tblMatrix").innerHTML =
+      "<thead><tr><th>Building</th><th>Split</th><th>Type</th><th>Mo</th><th>NMBE %</th><th>CV(RMSE) %</th><th>RMSE</th><th>MAE</th><th>MAPE %</th><th>R²</th><th>EUI</th><th>Status</th></tr></thead><tbody>" +
+      bm.buildings
+        .map(
+          (b) =>
+            `<tr class="clickable" data-bid="${b.building_id}" data-split="${b.split}">` +
+            `<td>${b.building_id}</td>` +
+            `<td><span class="badge ${b.split === "train" ? "" : "warn"}">${b.split.toUpperCase()}</span></td>` +
+            `<td>${b.usage}</td><td class="num">${b.n_months}</td>` +
+            `<td class="num">${b.nmbe >= 0 ? "+" : ""}${b.nmbe}</td>` +
+            `<td class="num">${b.cv_rmse}</td><td class="num">${fmt0(b.rmse_kwh)}</td>` +
+            `<td class="num">${fmt0(b.mae_kwh)}</td><td class="num">${b.mape_pct}</td>` +
+            `<td class="num">${b.r2.toFixed(3)}</td><td class="num">${b.eui}</td>` +
+            `<td><span class="badge ${b.passes_ashrae ? "ok" : "fail"}">${b.passes_ashrae ? "PASS" : "FAIL"}</span></td></tr>`
+        )
+        .join("") +
+      "</tbody>";
+    document.querySelectorAll("#tblMatrix tr.clickable").forEach((tr) =>
+      tr.addEventListener("click", () => {
+        if (tr.dataset.split === "test") {
+          state.selectedTestBuilding = tr.dataset.bid;
+          testPick.value = tr.dataset.bid;
+          drawTestForecastAndResid();
+        }
+      })
+    );
+
     drawBenchmarkCharts();
   }
 
-  function drawTestForecast() {
+  function drawTestForecastAndResid() {
     const bm = state.benchmark;
     if (!bm) return;
-    const rec = bm.buildings.find((b) => b.building_id === state.selectedTestBuilding) || bm.buildings[0];
-    drawBarLine($("chartTestFc"), rec.months, rec.measured, rec.predicted, "#10b981", "#ec4899", "Measured", "Predicted", 270);
+    const rec = bm.test_records.find((b) => b.building_id === state.selectedTestBuilding) || bm.test_records[0];
+    drawBarLine($("chartTestFc"), rec.months, rec.measured, rec.predicted, "rgba(16,185,129,0.7)", "#f472b6", 240, "Actual", "Predicted");
+    drawBars(
+      $("chartResid"),
+      rec.months.map((m) => m.slice(-5)),
+      rec.residuals_pct,
+      rec.residuals_pct.map((v) => (v >= 0 ? "#22d3ee" : "#f472b6")),
+      240,
+      null,
+      false,
+      "%"
+    );
   }
 
   function drawBenchmarkCharts() {
     const bm = state.benchmark;
     if (!bm) return;
-    drawSimpleBars(
+    drawBars(
       $("chartCv"),
-      bm.buildings.map((b) => b.building_id.split("_")[0]),
+      bm.buildings.map((b) => `${b.building_id.split("_")[0]}(${b.split === "train" ? "T" : "E"})`),
       bm.buildings.map((b) => b.cv_rmse),
-      bm.buildings.map((b) => (b.split === "train" ? "#06b6d4" : "#ec4899")),
-      270,
-      15
+      bm.buildings.map((b) => (b.split === "train" ? "#22d3ee" : "#f472b6")),
+      250,
+      15,
+      false,
+      "%"
     );
-    drawTestForecast();
-    const sorted = [...bm.buildings].sort((a, b) => b.eui - a.eui);
-    drawSimpleBars(
-      $("chartEui"),
-      sorted.map((b) => b.building_id),
-      sorted.map((b) => b.eui),
-      sorted.map((b) => (b.split === "train" ? "#06b6d4" : "#ec4899")),
-      240,
-      null,
-      true
-    );
+    drawParity($("chartParity"), bm.buildings);
+    drawTestForecastAndResid();
+    const uniq = [...new Map(bm.buildings.map((b) => [b.building_id, b])).values()].sort((a, b) => b.eui - a.eui);
+    drawBars($("chartEui"), uniq.map((b) => b.building_id), uniq.map((b) => b.eui), uniq.map(() => "#22d3ee"), 230, null, true, " kWh/m²/yr");
   }
 
   // ---------- What-If Lab ----------
   async function refreshScenarios() {
-    const shift = $("slShift").value;
-    const solar = $("slSolar").value;
-    const pf = $("slPf").value;
-    const dem = $("slDem").value;
-    $("valShift").textContent = shift;
-    $("valSolar").textContent = solar;
-    $("valPf").textContent = Number(pf).toFixed(2);
-    $("valDem").textContent = dem + "%";
+    const shift = $("slShift").value, solar = $("slSolar").value;
+    const pf = $("slPf").value, dem = $("slDem").value;
+    const esc = $("slEsc").value, disc = $("slDisc").value;
+    $("valShift").textContent = shift; $("valSolar").textContent = solar;
+    $("valPf").textContent = Number(pf).toFixed(2); $("valDem").textContent = dem + "%";
+    $("valEsc").textContent = esc + "%"; $("valDisc").textContent = disc + "%";
 
     const bid = state.wiBuilding || state.overview.all_buildings[0];
-    const url = `/api/scenarios?id=${encodeURIComponent(bid)}&shift_kwh=${shift}&extra_kwp=${solar}&target_pf=${pf}&demand_pct=${dem}`;
+    const url = `/api/scenarios?id=${encodeURIComponent(bid)}&shift_kwh=${shift}&extra_kwp=${solar}&target_pf=${pf}&demand_pct=${dem}&escalation_pct=${esc}&discount_pct=${disc}`;
     const data = await fetch(url).then((r) => r.json());
     const sc = data.scenarios;
-    drawSimpleBars(
+
+    drawBars(
       $("chartScenarios"),
-      sc.map((s) => s.name.replace("_", "\n")),
+      sc.map((s) => s.name.split("_")[0]),
       sc.map((s) => s.annual_saving),
-      ["#06b6d4", "#10b981", "#818cf8", "#f59e0b", "#ec4899", "#38bdf8"],
-      270
+      ["#22d3ee", "#10b981", "#818cf8", "#f59e0b", "#f472b6", "#38bdf8"],
+      250,
+      null,
+      false,
+      " ₹/yr"
     );
+
+    const npv = data.solar_npv_10y;
+    const npvBadge = $("wiNpvBadge");
+    npvBadge.textContent = `NPV ₹ ${fmt0(npv)}`;
+    npvBadge.className = "badge " + (npv >= 0 ? "ok" : "fail");
+    drawLineArea(
+      $("chartCashflow"),
+      data.solar_cashflow_10y.map((c) => "Y" + c.year),
+      data.solar_cashflow_10y.map((c) => c.cumulative_npv),
+      250
+    );
+
     $("tblScenarios").innerHTML =
-      "<thead><tr><th>Scenario</th><th>Saving (₹/yr)</th><th>CO₂ (kg)</th><th>Payback</th></tr></thead><tbody>" +
+      "<thead><tr><th>Scenario</th><th>Saving (₹/yr)</th><th>CO₂ (kg/yr)</th><th>Trees eq.</th><th>Capex (₹)</th><th>Payback</th></tr></thead><tbody>" +
       sc
         .map(
           (s) =>
-            `<tr><td>${s.name}</td><td>₹ ${fmt0(s.annual_saving)}</td><td>${fmt0(s.co2_saved_kg)}</td><td>${s.payback_years !== null ? s.payback_years + " yr" : "—"}</td></tr>`
+            `<tr><td>${s.name}</td><td class="num">₹ ${fmt0(s.annual_saving)}</td><td class="num">${fmt0(s.co2_saved_kg)}</td><td class="num">${s.trees_eq}</td><td class="num">${s.cost ? "₹ " + fmt0(s.cost) : "—"}</td><td class="num">${s.payback_years !== null ? s.payback_years + " yr" : "—"}</td></tr>`
         )
         .join("") +
       "</tbody>";
   }
-  ["slShift", "slSolar", "slPf", "slDem"].forEach((id) =>
+  ["slShift", "slSolar", "slPf", "slDem", "slEsc", "slDisc"].forEach((id) =>
     $(id).addEventListener("input", refreshScenarios)
   );
 
-  // ---------- Full-Viewport Three.js WebGL 3D Twin ----------
+  // ---------- Minimalist Three.js 3D Twin Studio ----------
   function initTwinIfNeeded() {
     if (state.twinInited || !state.overview || typeof THREE === "undefined") return;
     state.twinInited = true;
 
-    const DATA = state.overview.topology;
-    const S = DATA.settings;
-    const canvas = $("threeCanvas");
-    const labelsLayer = $("labels3d");
-    const stage = canvas.parentElement;
-
+    const DATA = state.overview.topology, S = DATA.settings;
+    const canvas = $("threeCanvas"), labelsLayer = $("labels3d"), stage = canvas.parentElement;
     const nodes = {}, children = {}, original = {};
     DATA.nodes.forEach((n) => { nodes[n.id] = n; children[n.id] = []; });
     DATA.nodes.forEach((n) => {
@@ -515,9 +650,8 @@
     });
 
     let selected = null, hovered = null, autoOrbit = true, animateFlow = true;
-    let buildStart = performance.now();
-    const BUILD_MS = 2600;
-    let result = {};
+    let buildStart = performance.now(), result = {};
+    const BUILD_MS = 2400;
 
     function calc() {
       const out = {};
@@ -540,18 +674,13 @@
     }
 
     const colorHex = (n, r) =>
-      n.type === "solar" ? 0x06b6d4 : n.type === "utility" ? 0x6366f1 :
-      r.pct === null ? 0x0ea5e9 : r.over ? 0xef4444 : r.pct >= 80 ? 0xf97316 :
+      n.type === "solar" ? 0x06b6d4 : n.type === "utility" ? 0x818cf8 :
+      r.pct === null ? 0x38bdf8 : r.over ? 0xf43f5e : r.pct >= 80 ? 0xf97316 :
       r.pct >= 50 ? 0xf59e0b : 0x10b981;
 
     const hourFactor = (n) => {
-      if (n.type === "solar") {
-        if (state.hour < 6 || state.hour > 18) return 0.06;
-        return Math.sin(((state.hour - 6) / 12) * Math.PI);
-      }
-      if (state.hour >= 8 && state.hour < 18) return 1.25;
-      if (state.hour >= 6 && state.hour < 21) return 0.85;
-      return 0.45;
+      if (n.type === "solar") return state.hour < 6 || state.hour > 18 ? 0.06 : Math.sin(((state.hour - 6) / 12) * Math.PI);
+      return state.hour >= 8 && state.hour < 18 ? 1.25 : state.hour >= 6 && state.hour < 21 ? 0.85 : 0.45;
     };
 
     const connectedSet = (id) => {
@@ -570,47 +699,34 @@
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.15;
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x050914);
-    scene.fog = new THREE.FogExp2(0x050914, 0.01);
-    const camera = new THREE.PerspectiveCamera(44, 16 / 10, 0.5, 450);
+    scene.background = new THREE.Color(0x09090b);
+    scene.fog = new THREE.FogExp2(0x09090b, 0.0095);
+    const camera = new THREE.PerspectiveCamera(42, 16 / 10, 0.5, 450);
 
-    const hemi = new THREE.HemisphereLight(0x93c5fd, 0x0f172a, 0.8);
+    const hemi = new THREE.HemisphereLight(0xd4d4d8, 0x18181b, 0.85);
     scene.add(hemi);
-    const sun = new THREE.DirectionalLight(0xfff7ed, 1.35);
-    sun.position.set(22, 36, 18);
-    sun.castShadow = true;
+    const sun = new THREE.DirectionalLight(0xffffff, 1.3);
+    sun.position.set(22, 36, 18); sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
     sun.shadow.camera.left = -38; sun.shadow.camera.right = 38;
     sun.shadow.camera.top = 38; sun.shadow.camera.bottom = -38;
     scene.add(sun);
-    const rim = new THREE.DirectionalLight(0x22d3ee, 0.7);
-    rim.position.set(-28, 16, -24);
-    scene.add(rim);
+    const rim = new THREE.DirectionalLight(0x22d3ee, 0.55);
+    rim.position.set(-28, 16, -24); scene.add(rim);
 
-    const floorMat = new THREE.MeshStandardMaterial({ color: 0x080f1f, roughness: 0.78, metalness: 0.25 });
+    const floorMat = new THREE.MeshStandardMaterial({ color: 0x0c0c0f, roughness: 0.85, metalness: 0.2 });
     const floor = new THREE.Mesh(new THREE.PlaneGeometry(190, 190), floorMat);
     floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
-    const grid = new THREE.GridHelper(120, 48, 0x22d3ee, 0x1e293b);
-    grid.position.y = 0.02; grid.material.opacity = 0.42; grid.material.transparent = true;
-    scene.add(grid);
+    const grid = new THREE.GridHelper(110, 44, 0x27272a, 0x18181b);
+    grid.position.y = 0.02; scene.add(grid);
 
     const makeSolarTex = () => {
       const c = document.createElement("canvas"); c.width = 256; c.height = 128;
       const g = c.getContext("2d"); g.fillStyle = "#083344"; g.fillRect(0, 0, 256, 128);
       g.fillStyle = "#0e7490";
       for (let i = 0; i < 8; i++) for (let j = 0; j < 4; j++) g.fillRect(i * 32 + 3, j * 32 + 3, 26, 26);
-      g.strokeStyle = "#67e8f9"; g.lineWidth = 1.5; g.strokeRect(1, 1, 254, 126);
-      return new THREE.CanvasTexture(c);
-    };
-    const makeWinTex = (hex) => {
-      const c = document.createElement("canvas"); c.width = 128; c.height = 256;
-      const g = c.getContext("2d");
-      g.fillStyle = "#" + hex.toString(16).padStart(6, "0"); g.fillRect(0, 0, 128, 256);
-      g.fillStyle = "rgba(255,255,255,0.24)";
-      for (let y = 14; y < 248; y += 26) for (let x = 12; x < 120; x += 28) g.fillRect(x, y, 16, 12);
       return new THREE.CanvasTexture(c);
     };
     const solarTex = makeSolarTex();
@@ -627,60 +743,47 @@
       const wp = worldPos[n.id];
       g.position.set(wp.x, 0, wp.z);
 
-      const ringMat = new THREE.MeshBasicMaterial({ color: 0x10b981, side: THREE.DoubleSide, transparent: true, opacity: 0.78 });
-      const ring = new THREE.Mesh(new THREE.RingGeometry(1.75, 2.05, 32), ringMat);
+      const ringMat = new THREE.MeshBasicMaterial({ color: 0x10b981, side: THREE.DoubleSide, transparent: true, opacity: 0.72 });
+      const ring = new THREE.Mesh(new THREE.RingGeometry(1.7, 1.9, 32), ringMat);
       ring.rotation.x = -Math.PI / 2; ring.position.y = 0.05; g.add(ring);
 
-      const mainMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.34, metalness: 0.55 });
+      const mainMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.36, metalness: 0.5 });
       let body, labelY = 4.2;
 
       if (n.type === "utility") {
-        const pad = new THREE.Mesh(new THREE.BoxGeometry(3.5, 0.5, 3.0), new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.7 }));
-        pad.position.y = 0.25; g.add(pad);
-        body = new THREE.Mesh(new THREE.BoxGeometry(2.5, 3.3, 2.1), mainMat);
-        body.position.y = 2.15; g.add(body);
-        const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.68, 1), new THREE.MeshStandardMaterial({ color: 0xa5b4fc, emissive: 0x6366f1, emissiveIntensity: 0.95 }));
-        core.position.y = 4.75; g.add(core);
+        body = new THREE.Mesh(new THREE.BoxGeometry(2.5, 3.2, 2.1), mainMat);
+        body.position.y = 1.6; g.add(body);
         [-0.75, 0, 0.75].forEach((ox) => {
-          const b = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.2, 0.95, 12), new THREE.MeshStandardMaterial({ color: 0xe2e8f0 }));
-          b.position.set(ox, 4.15, 0); g.add(b);
+          const b = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.18, 0.9, 10), new THREE.MeshStandardMaterial({ color: 0xe4e4e7 }));
+          b.position.set(ox, 3.65, 0); g.add(b);
         });
-        labelY = 6.0;
+        labelY = 4.9;
       } else if (n.type === "transformer") {
-        body = new THREE.Mesh(new THREE.BoxGeometry(2.2, 2.5, 1.8), mainMat);
-        body.position.y = 1.4; g.add(body);
-        [-1.22, 1.22].forEach((ox) => {
-          for (let k = -0.6; k <= 0.6; k += 0.4) {
-            const fin = new THREE.Mesh(new THREE.BoxGeometry(0.28, 1.8, 0.08), new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.75 }));
-            fin.position.set(ox, 1.35, k); g.add(fin);
+        body = new THREE.Mesh(new THREE.BoxGeometry(2.2, 2.4, 1.8), mainMat);
+        body.position.y = 1.2; g.add(body);
+        [-1.2, 1.2].forEach((ox) => {
+          for (let k = -0.5; k <= 0.5; k += 0.5) {
+            const fin = new THREE.Mesh(new THREE.BoxGeometry(0.24, 1.7, 0.08), new THREE.MeshStandardMaterial({ color: 0x52525b }));
+            fin.position.set(ox, 1.2, k); g.add(fin);
           }
         });
-        [-0.55, 0, 0.55].forEach((ox) => {
-          const b = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.16, 0.72, 10), new THREE.MeshStandardMaterial({ color: 0xf8fafc }));
-          b.position.set(ox, 3.0, 0); g.add(b);
-        });
-        labelY = 4.1;
+        labelY = 3.6;
       } else if (n.type === "panel") {
-        body = new THREE.Mesh(new THREE.BoxGeometry(2.4, 2.8, 1.15), mainMat);
-        body.position.y = 1.4; g.add(body);
-        const led = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.2, 1.22), new THREE.MeshBasicMaterial({ color: 0x5eead4 }));
-        led.position.y = 2.45; g.add(led);
-        labelY = 3.7;
+        body = new THREE.Mesh(new THREE.BoxGeometry(2.3, 2.7, 1.1), mainMat);
+        body.position.y = 1.35; g.add(body);
+        labelY = 3.6;
       } else if (n.type === "solar") {
         [-0.85, 0.85].forEach((ox) => {
-          const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.12, 2.1, 10), new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.8 }));
-          pole.position.set(ox, 1.05, 0); g.add(pole);
+          const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, 2.0, 10), new THREE.MeshStandardMaterial({ color: 0xa1a1aa }));
+          pole.position.set(ox, 1.0, 0); g.add(pole);
         });
-        const pvMat = new THREE.MeshStandardMaterial({ map: solarTex, roughness: 0.15, metalness: 0.72, emissive: 0x06b6d4, emissiveIntensity: 0.3 });
-        const frame = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.14, 1.9), new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.85 }));
-        frame.position.y = 2.25; frame.rotation.x = 0.36; g.add(frame);
-        body = new THREE.Mesh(new THREE.BoxGeometry(3.05, 0.16, 1.76), pvMat);
-        body.position.y = 2.28; body.rotation.x = 0.36; g.add(body);
-        labelY = 3.8;
+        body = new THREE.Mesh(new THREE.BoxGeometry(3.0, 0.14, 1.75), new THREE.MeshStandardMaterial({ map: solarTex, roughness: 0.2, metalness: 0.7 }));
+        body.position.y = 2.2; body.rotation.x = 0.35; g.add(body);
+        labelY = 3.6;
       } else {
-        body = new THREE.Mesh(new THREE.BoxGeometry(2.1, 1.0, 1.8), mainMat);
+        body = new THREE.Mesh(new THREE.BoxGeometry(2.0, 1.0, 1.7), mainMat);
         body.position.y = 0.5; g.add(body);
-        labelY = 2.6;
+        labelY = 2.5;
       }
 
       g.traverse((m) => {
@@ -689,8 +792,7 @@
       scene.add(g);
 
       const lbl = document.createElement("div");
-      lbl.className = "lbl3d";
-      labelsLayer.appendChild(lbl);
+      lbl.className = "lbl3d"; labelsLayer.appendChild(lbl);
       nodeObjs[n.id] = { group: g, ringMat, body, mainMat, lbl, labelY };
     });
 
@@ -698,27 +800,23 @@
     DATA.edges.forEach(([pid, cid]) => {
       const p = worldPos[pid], c = worldPos[cid];
       const isSolar = nodes[cid].type === "solar";
-      const midX = (p.x + c.x) / 2, yb = isSolar ? 1.65 : 0.38;
+      const midX = (p.x + c.x) / 2, yb = isSolar ? 1.6 : 0.35;
       const curve = new THREE.CurvePath();
       curve.add(new THREE.LineCurve3(new THREE.Vector3(p.x, yb, p.z), new THREE.Vector3(midX, yb, p.z)));
       curve.add(new THREE.LineCurve3(new THREE.Vector3(midX, yb, p.z), new THREE.Vector3(midX, yb, c.z)));
       curve.add(new THREE.LineCurve3(new THREE.Vector3(midX, yb, c.z), new THREE.Vector3(c.x, yb, c.z)));
-      const mat = new THREE.MeshStandardMaterial({
-        color: isSolar ? 0x06b6d4 : 0x475569, emissive: isSolar ? 0x0891b2 : 0x0f172a,
-        emissiveIntensity: isSolar ? 0.55 : 0.15, roughness: 0.35, metalness: 0.65, transparent: true, opacity: 0.9,
-      });
-      const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, 24, 0.1, 8, false), mat);
+      const mat = new THREE.MeshStandardMaterial({ color: isSolar ? 0x06b6d4 : 0x52525b, roughness: 0.4, metalness: 0.6, transparent: true, opacity: 0.9 });
+      const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, 20, 0.085, 8, false), mat);
       scene.add(tube);
       const pulses = [0, 0.5].map((offset) => {
-        const mesh = new THREE.Mesh(new THREE.SphereGeometry(0.19, 12, 12), new THREE.MeshBasicMaterial({ color: isSolar ? 0x67e8f9 : 0xfbbf24 }));
-        scene.add(mesh);
-        return { mesh, offset };
+        const mesh = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 10), new THREE.MeshBasicMaterial({ color: isSolar ? 0x67e8f9 : 0xfbbf24 }));
+        scene.add(mesh); return { mesh, offset };
       });
       conduits.push({ parent: pid, child: cid, isSolar, curve, tube, mat, pulses });
     });
 
-    const camTarget = new THREE.Vector3(0, 1.5, 0);
-    let camGoal = { theta: -0.62, phi: 0.95, radius: 42 };
+    const camTarget = new THREE.Vector3(0, 1.4, 0);
+    let camGoal = { theta: -0.6, phi: 0.95, radius: 42 };
     const camCur = { ...camGoal };
     const raycaster = new THREE.Raycaster(), pointer = new THREE.Vector2();
     let drag = null;
@@ -749,10 +847,7 @@
     });
     canvas.addEventListener("pointerup", (e) => {
       canvas.classList.remove("dragging");
-      if (drag && !drag.moved) {
-        const id = hitNode(e.clientX, e.clientY);
-        if (id) selectNode(id);
-      }
+      if (drag && !drag.moved) { const id = hitNode(e.clientX, e.clientY); if (id) selectNode(id); }
       drag = null;
     });
     canvas.addEventListener("wheel", (e) => {
@@ -762,19 +857,16 @@
 
     function applyTheme() {
       const isDay = state.hour >= 6 && state.hour <= 18;
-      const frac = isDay ? (state.hour - 6) / 12 : 0.5;
-      sun.position.set(Math.cos(frac * Math.PI) * 38, Math.max(8, Math.sin(frac * Math.PI) * 42), 20);
+      const angle = (isDay ? (state.hour - 6) / 12 : 0.5) * Math.PI;
+      sun.position.set(Math.cos(angle) * 38, Math.max(8, Math.sin(angle) * 42), 20);
       if (state.dark3d) {
-        const bg = isDay ? 0x0b152a : 0x050914;
-        scene.background.setHex(bg); scene.fog.color.setHex(bg);
-        floorMat.color.setHex(0x080f1f);
-        hemi.color.setHex(isDay ? 0xbae6fd : 0x6366f1); hemi.intensity = isDay ? 0.92 : 0.55;
-        sun.color.setHex(state.hour <= 7 || state.hour >= 17 ? 0xfdba74 : 0xfff7ed);
-        sun.intensity = isDay ? 1.35 : 0.35; rim.intensity = isDay ? 0.55 : 0.85;
+        scene.background.setHex(isDay ? 0x0c0c10 : 0x070709);
+        scene.fog.color.setHex(isDay ? 0x0c0c10 : 0x070709);
+        floorMat.color.setHex(0x0c0c0f);
+        sun.intensity = isDay ? 1.3 : 0.35;
       } else {
-        scene.background.setHex(0xeef2f7); scene.fog.color.setHex(0xeef2f7);
-        floorMat.color.setHex(0xf8fafc); hemi.color.setHex(0xffffff); hemi.intensity = 1.05;
-        sun.color.setHex(0xfffbeb); sun.intensity = 1.25; rim.intensity = 0.25;
+        scene.background.setHex(0xf4f4f5); scene.fog.color.setHex(0xf4f4f5);
+        floorMat.color.setHex(0xffffff); sun.intensity = 1.25;
       }
       updateMaterials();
     }
@@ -785,133 +877,100 @@
       DATA.nodes.forEach((n) => {
         const obj = nodeObjs[n.id], r = result[n.id], hex = colorHex(n, r), hf = hourFactor(n);
         const hi = !activeId || chain.has(n.id);
-        const isSel = n.id === selected, isHov = n.id === hovered;
+        const isSel = n.id === selected;
         if (n.type === "load") {
           const th = Math.max(0.8, 1.0 + Math.sqrt(Math.max(0, r.kw * hf)) * 0.85);
-          obj.body.scale.y = th; obj.body.position.y = th / 2; obj.labelY = th + 1.1;
-          if (!obj.mainMat.map) { obj.mainMat.map = makeWinTex(hex); obj.mainMat.needsUpdate = true; }
+          obj.body.scale.y = th; obj.body.position.y = th / 2; obj.labelY = th + 1.05;
         }
         obj.mainMat.color.setHex(hex);
-        obj.mainMat.emissive.setHex(isSel || isHov ? hex : 0x000000);
-        obj.mainMat.emissiveIntensity = isSel ? 0.55 : isHov ? 0.35 : n.type === "solar" ? hf * 0.45 : 0.08;
-        obj.mainMat.opacity = hi ? 1 : 0.3; obj.mainMat.transparent = !hi;
+        obj.mainMat.wireframe = state.xray;
+        obj.mainMat.opacity = state.xray ? 0.55 : hi ? 1 : 0.25;
+        obj.mainMat.transparent = state.xray || !hi;
         obj.ringMat.color.setHex(isSel ? 0xffffff : hex);
-        obj.ringMat.opacity = isSel ? 0.98 : hi ? 0.72 : 0.18;
+        obj.ringMat.opacity = isSel ? 0.95 : hi ? 0.65 : 0.15;
         const sub = n.type === "solar" ? `${n.capacity_kwp} kWp` : r.pct !== null ? `${Math.round(r.pct)}% · ${fmt1(r.kw)} kW` : `${fmt1(r.kw)} kW`;
         obj.lbl.innerHTML = `<strong>${n.id}</strong>${sub}`;
         obj.lbl.className = "lbl3d" + (state.dark3d ? "" : " light") + (isSel ? " sel" : "");
-        obj.lbl.style.opacity = hi ? "1" : "0.26";
+        obj.lbl.style.opacity = hi ? "1" : "0.22";
       });
       conduits.forEach((c) => {
         const hi = !activeId || (chain.has(c.parent) && chain.has(c.child));
-        c.mat.color.setHex(c.isSolar ? 0x06b6d4 : hi && activeId ? 0x38bdf8 : 0x475569);
-        c.mat.emissive.setHex(c.isSolar ? 0x0891b2 : hi && activeId ? 0x0284c7 : 0x0f172a);
-        c.mat.emissiveIntensity = hi && activeId ? 0.65 : c.isSolar ? 0.45 : 0.12;
-        c.mat.opacity = hi ? 0.95 : 0.18;
+        c.mat.color.setHex(c.isSolar ? 0x06b6d4 : hi && activeId ? 0x22d3ee : 0x52525b);
+        c.mat.opacity = hi ? 0.92 : 0.16;
       });
     }
 
     function updateHud() {
       const root = result[DATA.root];
       $("tKw").textContent = `${fmt1(root.kw)} kW`;
-      $("tKwh").textContent = `${fmt0(root.kwh)} kWh`;
-      $("tBill").textContent = `₹ ${fmt0(root.kwh * S.rate_per_kwh)}`;
+      $("tKwh").textContent = `${fmt0(root.kwh)}`;
+      $("tBill").textContent = `₹${fmt0(root.kwh * S.rate_per_kwh)}`;
       if (!selected) return;
       const n = nodes[selected], r = result[selected];
       $("selTitle").textContent = n.id;
-      $("selType").textContent = n.type.toUpperCase();
-      if (n.type === "solar") {
-        $("selBody").innerHTML = `<div class="stat-line"><span>Capacity</span><strong>${n.capacity_kwp} kWp</strong></div><p class="muted" style="margin-top:8px">Scales dynamically with the 24-hour sun slider.</p>`;
-        $("selEditor").innerHTML = "";
-        return;
-      }
-      $("selBody").innerHTML =
-        `<div class="stat-line"><span>Connected Load</span><strong>${fmt1(r.kw)} kW</strong></div>` +
-        `<div class="stat-line"><span>Monthly Energy</span><strong>${fmt0(r.kwh)} kWh</strong></div>` +
-        `<div class="stat-line"><span>Est. Energy Cost</span><strong>₹ ${fmt0(r.kwh * S.rate_per_kwh)}</strong></div>` +
-        (r.pct !== null ? `<div class="stat-line"><span>Loading</span><strong>${r.pct.toFixed(0)}%${r.over ? " ⚠" : ""}</strong></div>` : "");
+      $("selType").textContent = n.type;
+      $("selBody").innerHTML = n.type === "solar"
+        ? `<div class="stat-line"><span>Capacity</span><strong class="num">${n.capacity_kwp} kWp</strong></div>`
+        : `<div class="stat-line"><span>Load</span><strong class="num">${fmt1(r.kw)} kW</strong></div>` +
+          `<div class="stat-line"><span>Energy</span><strong class="num">${fmt0(r.kwh)} kWh/mo</strong></div>` +
+          `<div class="stat-line"><span>Est. Cost</span><strong class="num">₹ ${fmt0(r.kwh * S.rate_per_kwh)}</strong></div>` +
+          (r.pct !== null ? `<div class="stat-line"><span>Loading</span><strong class="num">${r.pct.toFixed(0)}%</strong></div>` : "");
     }
 
     function selectNode(id) {
       selected = id;
-      const n = nodes[id];
-      const ed = $("selEditor"); ed.innerHTML = "";
+      const n = nodes[id], ed = $("selEditor");
+      ed.innerHTML = "";
       if (n.load) {
-        [
-          ["count", "Count", 1],
-          ["rating_w", "Rating (W)", 1],
-          ["hours_per_day", "Hours / day", 0.5],
-          ["days_per_week", "Days / week", 1],
-        ].forEach(([key, label, step]) => {
-          const wrap = document.createElement("label");
-          wrap.textContent = label;
+        [["count", "Count", 1], ["rating_w", "Rating (W)", 1], ["hours_per_day", "Hours/day", 0.5], ["days_per_week", "Days/wk", 1]].forEach(([k, l, st]) => {
+          const w = document.createElement("label"); w.textContent = l;
           const inp = document.createElement("input");
-          inp.type = "number"; inp.min = "0"; inp.step = String(step); inp.value = n.load[key];
+          inp.type = "number"; inp.min = "0"; inp.step = String(st); inp.value = n.load[k];
           inp.addEventListener("input", () => {
             let v = parseFloat(inp.value); if (isNaN(v) || v < 0) v = 0;
-            n.load[key] = key === "count" ? Math.round(v) : v;
-            refresh();
+            n.load[k] = k === "count" ? Math.round(v) : v; refresh();
           });
-          wrap.appendChild(inp); ed.appendChild(wrap);
+          w.appendChild(inp); ed.appendChild(w);
         });
       }
       refresh();
     }
 
-    function refresh() {
-      result = calc();
-      applyTheme();
-      updateHud();
-    }
-
+    function refresh() { result = calc(); applyTheme(); updateHud(); }
     function resize() {
       const w = Math.max(1, stage.clientWidth), h = Math.max(1, stage.clientHeight);
       camera.aspect = w / h; camera.updateProjectionMatrix(); renderer.setSize(w, h, false);
     }
     window.addEventListener("resize", resize);
 
-    // Wire Studio Controls
-    $("camIso").addEventListener("click", () => (camGoal = { theta: -0.62, phi: 0.95, radius: 42 }));
-    $("camTop").addEventListener("click", () => (camGoal = { theta: 0.0, phi: 0.16, radius: 46 }));
-    $("camFront").addEventListener("click", () => (camGoal = { theta: 0.0, phi: 1.32, radius: 38 }));
+    const resetCam = () => (camGoal = { theta: -0.6, phi: 0.95, radius: 42 });
+    const replayBuild = () => (buildStart = performance.now());
+    $("camIso").addEventListener("click", resetCam);
+    $("camTop").addEventListener("click", () => (camGoal = { theta: 0, phi: 0.16, radius: 46 }));
+    $("camFront").addEventListener("click", () => (camGoal = { theta: 0, phi: 1.32, radius: 38 }));
     $("btnOrbit").addEventListener("click", function () { autoOrbit = !autoOrbit; this.classList.toggle("active", autoOrbit); });
     $("btnFlow").addEventListener("click", function () { animateFlow = !animateFlow; this.classList.toggle("active", animateFlow); });
-    $("btnReplayBuild").addEventListener("click", () => (buildStart = performance.now()));
+    $("btnXray").addEventListener("click", function () { state.xray = !state.xray; this.classList.toggle("active", state.xray); updateMaterials(); });
+    $("btnReplayBuild").addEventListener("click", replayBuild);
     $("btnResetLoads").addEventListener("click", () => {
       DATA.nodes.forEach((n) => { if (n.load) n.load = { ...original[n.id] }; });
       if (selected) selectNode(selected); else refresh();
     });
-    const setHour = (h) => {
-      state.hour = h;
-      $("hourSlider").value = h;
-      $("dockHour").textContent = String(h).padStart(2, "0") + ":00";
-      applyTheme();
-    };
+    const setHour = (h) => { state.hour = h; $("hourSlider").value = h; $("dockHour").textContent = String(h).padStart(2, "0") + ":00"; applyTheme(); };
     $("hourSlider").addEventListener("input", (e) => setHour(parseInt(e.target.value, 10)));
     $("btnPlayDay").addEventListener("click", () => {
       state.playingDay = !state.playingDay;
       $("btnPlayDay").textContent = state.playingDay ? "❚❚" : "▶";
-      if (state.playingDay) {
-        state.dayTimer = setInterval(() => setHour((state.hour + 1) % 24), 520);
-      } else {
-        clearInterval(state.dayTimer);
-      }
+      if (state.playingDay) state.dayTimer = setInterval(() => setHour((state.hour + 1) % 24), 520);
+      else clearInterval(state.dayTimer);
     });
 
-    resize();
-    refresh();
-
-    let flowT = 0;
-    const tmp = new THREE.Vector3();
+    resize(); refresh();
+    let flowT = 0; const tmp = new THREE.Vector3();
     function animate(now) {
       requestAnimationFrame(animate);
       const bp = Math.min(1, (now - buildStart) / BUILD_MS);
-      const badge = $("buildBadge");
-      if (bp < 0.35) badge.textContent = `Grid ${Math.round(bp * 100)}%`;
-      else if (bp < 0.75) badge.textContent = `Building ${Math.round(bp * 100)}%`;
-      else if (bp < 1) badge.textContent = `Energizing ${Math.round(bp * 100)}%`;
-      else badge.textContent = `Live · ${DATA.nodes.length} Assets`;
-
+      $("buildBadge").textContent = bp < 1 ? `Build ${Math.round(bp * 100)}%` : `Live · ${DATA.nodes.length}`;
       const ranks = { utility: 0, transformer: 0.12, panel: 0.25, solar: 0.4, load: 0.48 };
       DATA.nodes.forEach((n) => {
         const obj = nodeObjs[n.id];
@@ -919,29 +978,20 @@
         obj.group.scale.set(1, Math.max(0.01, 1 - Math.pow(1 - local, 3)), 1);
         obj.group.visible = local > 0.005;
       });
-      if (autoOrbit && !drag) camGoal.theta += 0.0022;
+      if (autoOrbit && !drag) camGoal.theta += 0.002;
       if (animateFlow) flowT += 0.005;
-
       conduits.forEach((c) => {
         c.tube.visible = bp > 0.3;
         c.pulses.forEach((p) => {
           p.mesh.visible = bp > 0.65;
-          if (p.mesh.visible) {
-            const u = (flowT + p.offset) % 1;
-            p.mesh.position.copy(c.curve.getPointAt(c.isSolar ? 1 - u : u));
-          }
+          if (p.mesh.visible) p.mesh.position.copy(c.curve.getPointAt(c.isSolar ? 1 - ((flowT + p.offset) % 1) : (flowT + p.offset) % 1));
         });
       });
-
       camCur.theta += (camGoal.theta - camCur.theta) * 0.12;
       camCur.phi += (camGoal.phi - camCur.phi) * 0.12;
       camCur.radius += (camGoal.radius - camCur.radius) * 0.12;
       const sp = Math.sin(camCur.phi);
-      camera.position.set(
-        camTarget.x + camCur.radius * sp * Math.sin(camCur.theta),
-        camTarget.y + camCur.radius * Math.cos(camCur.phi),
-        camTarget.z + camCur.radius * sp * Math.cos(camCur.theta)
-      );
+      camera.position.set(camTarget.x + camCur.radius * sp * Math.sin(camCur.theta), camTarget.y + camCur.radius * Math.cos(camCur.phi), camTarget.z + camCur.radius * sp * Math.cos(camCur.theta));
       camera.lookAt(camTarget);
       renderer.render(scene, camera);
 
@@ -949,8 +999,7 @@
       DATA.nodes.forEach((n) => {
         const obj = nodeObjs[n.id];
         if (!obj.group.visible) { obj.lbl.style.display = "none"; return; }
-        tmp.copy(obj.group.position); tmp.y += obj.labelY * obj.group.scale.y;
-        tmp.project(camera);
+        tmp.copy(obj.group.position); tmp.y += obj.labelY * obj.group.scale.y; tmp.project(camera);
         if (tmp.z > 1) { obj.lbl.style.display = "none"; return; }
         obj.lbl.style.display = "block";
         obj.lbl.style.left = (tmp.x * 0.5 + 0.5) * w + "px";
@@ -958,8 +1007,7 @@
       });
     }
     requestAnimationFrame(animate);
-
-    state.twin = { resize, applyTheme };
+    state.twin = { resize, applyTheme, replayBuild, resetCam };
   }
 
   window.addEventListener("resize", () => {
@@ -967,6 +1015,5 @@
     if (document.querySelector("#view-benchmark.active")) drawBenchmarkCharts();
   });
 
-  // Start cinematic boot loader on page load!
-  runBootSequence(false);
+  runBoot(false);
 })();
