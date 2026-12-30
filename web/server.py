@@ -214,7 +214,6 @@ async def api_scenarios(request: Request) -> JSONResponse:
     )
 
     results = [
-        scenarios.apply_existing_solar(bills, building, tariff, hourly=ex_h),
         scenarios.apply_self_consumption(bills, building, tariff),
         scenarios.apply_load_shift(bills, building, tariff, shift_kwh_per_month=shift_kwh),
         scenarios.apply_solar_expansion(
@@ -240,6 +239,9 @@ async def api_scenarios(request: Request) -> JSONResponse:
             cost=50000.0,
         ),
     ]
+
+    if bills["solar_generation_kwh"].sum() > 0:
+        results.insert(0, scenarios.apply_existing_solar(bills, building, tariff, hourly=ex_h))
 
     items = []
     for r in results:
@@ -315,4 +317,5 @@ routes = [
 ]
 
 app = Starlette(debug=False, routes=routes)
+
 

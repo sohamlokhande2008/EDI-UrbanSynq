@@ -13,7 +13,7 @@ import numpy as np
 import pandas as pd
 
 from urbansynq.calibrate import _groups, calibrate, measured_consumption
-from urbansynq.data_sources.bdg2 import BDG2Source, list_buildings
+from urbansynq.data_sources.bdg2 import BDG2Source, list_buildings, load_metadata
 from urbansynq.metrics import check_ashrae, cv_rmse, nmbe
 from urbansynq.zones import zone_monthly_by_month
 
@@ -110,9 +110,10 @@ def _evaluate_source(
     split: str,
     mode: str,
     scales: dict[str, float],
+    intensity: float,
 ) -> BuildingEvaluation:
     bills = src.get_bills()
-    inv = src.get_inventory()
+    inv = src.get_inventory(reference_mean_kw=_reference_load(src, intensity))
     measured, _ = measured_consumption(bills)
     months = list(measured.index)
     predicted = _predict_with_scales(inv, months, mode, scales)
@@ -142,6 +143,25 @@ def _evaluate_source(
     )
 
 
+def training_intensity() -> float:
+    """Median mean kW per square metre from training metadata only."""
+    meta = load_metadata(split="train")
+    area = pd.to_numeric(meta["sqm"], errors="coerce")
+    mean = pd.to_numeric(meta["mean_kwh"], errors="coerce")
+    intensity = (mean / area).replace([np.inf, -np.inf], np.nan)
+    valid = intensity[(area > 0) & (mean > 0) & intensity.notna()]
+    if valid.empty:
+        raise ValueError("Training buildings need positive area and mean hourly load.")
+    return float(valid.median())
+
+
+def _reference_load(src: BDG2Source, intensity: float) -> float:
+    area = float(src.metadata["sqm"])
+    if not np.isfinite(area) or area <= 0:
+        raise ValueError("Benchmark buildings need a positive floor area.")
+    return area * intensity
+
+
 def run_bdg2_benchmark(mode: str = "ac_vs_rest") -> BenchmarkResult:
     """Train calibration parameters on BDG2 train split and evaluate on unseen test split."""
     train_ids = list_buildings(split="train")
@@ -150,12 +170,17 @@ def run_bdg2_benchmark(mode: str = "ac_vs_rest") -> BenchmarkResult:
     if not train_ids or not test_ids:
         raise ValueError("Both 'train' and 'test' BDG2 splits must contain at least one building.")
 
+    intensity = training_intensity()
+
     # 1. Fit each training building and aggregate learned scale factors (mean across train set).
     per_building_scales: list[dict[str, float]] = []
     train_sources: list[BDG2Source] = []
     for bid in train_ids:
         src = BDG2Source(building_id=bid, split="train")
-        cal = calibrate(src.get_inventory(), src.get_bills(), src.get_tariff(), mode=mode)
+        cal = calibrate(
+            src.get_inventory(reference_mean_kw=_reference_load(src, intensity)),
+            src.get_bills(), src.get_tariff(), mode=mode,
+        )
         per_building_scales.append(dict(cal.scale_factors))
         train_sources.append(src)
 
@@ -166,9 +191,13 @@ def run_bdg2_benchmark(mode: str = "ac_vs_rest") -> BenchmarkResult:
     }
 
     # 2. Evaluate learned parameters on both train and completely unseen test buildings.
-    train_results = [_evaluate_source(src, "train", mode, learned_scales) for src in train_sources]
+    train_results = [
+        _evaluate_source(src, "train", mode, learned_scales, intensity) for src in train_sources
+    ]
     test_results = [
-        _evaluate_source(BDG2Source(building_id=bid, split="test"), "test", mode, learned_scales)
+        _evaluate_source(
+            BDG2Source(building_id=bid, split="test"), "test", mode, learned_scales, intensity
+        )
         for bid in test_ids
     ]
 
@@ -178,4 +207,5 @@ def run_bdg2_benchmark(mode: str = "ac_vs_rest") -> BenchmarkResult:
         train_results=train_results,
         test_results=test_results,
     )
+
 

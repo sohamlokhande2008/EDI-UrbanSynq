@@ -14,7 +14,7 @@ import pvlib  # noqa: E402
 import streamlit as st  # noqa: E402
 
 from app import data_loader, ui  # noqa: E402
-from urbansynq import contracts, payback, scenarios  # noqa: E402
+from urbansynq import payback, scenarios  # noqa: E402
 from urbansynq.solar import solar_hourly  # noqa: E402
 
 
@@ -101,7 +101,6 @@ expansion_hourly = (
 
 # Run all 6 core scenarios so the comparison table is always live.
 results = [
-    scenarios.apply_existing_solar(bills, building, tariff, hourly=existing_hourly),
     scenarios.apply_self_consumption(bills, building, tariff),
     scenarios.apply_load_shift(bills, building, tariff, shift_kwh_per_month=float(shift_kwh)),
     scenarios.apply_solar_expansion(
@@ -128,7 +127,12 @@ results = [
     ),
 ]
 
-selected = st.selectbox("Inspect scenario", contracts.SCENARIO_NAMES[:-1])
+if bills["solar_generation_kwh"].sum() > 0:
+    results.insert(
+        0, scenarios.apply_existing_solar(bills, building, tariff, hourly=existing_hourly)
+    )
+
+selected = st.selectbox("Inspect scenario", [r.name for r in results])
 st.write(DESCRIPTIONS[selected])
 
 sel_res = next(r for r in results if r.name == selected)
@@ -174,3 +178,4 @@ st.plotly_chart(fig, use_container_width=True)
 
 st.subheader("All Scenarios Table")
 st.dataframe(df_rows, hide_index=True, use_container_width=True)
+

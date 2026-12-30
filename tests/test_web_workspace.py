@@ -80,3 +80,11 @@ def test_overview_contains_real_hourly_diagnostics():
     assert len(diag["heatmap"]) == 7 and all(len(row) == 24 for row in diag["heatmap"])
     assert diag["duration"][0]["kw"] == diag["peak_kw"]
     assert all(a["kw"] >= b["kw"] for a, b in pairwise(diag["duration"]))
+
+
+def test_legacy_scenarios_omit_unmeasured_existing_solar():
+    status, body = request_path("/api/scenarios")
+    assert status == 200
+    names = {row["name"] for row in json.loads(body)["scenarios"]}
+    assert "existing_solar" not in names
+    assert "solar_expansion" in names
