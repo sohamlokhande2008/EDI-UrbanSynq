@@ -31,6 +31,7 @@
         <a href="#benchmark" data-page="benchmark">Benchmark</a>
       </nav>
       <div class="header-actions">
+        <button class="workspace-tools" id="workspace-tools" type="button" aria-haspopup="dialog" aria-label="Open workspace guide"><span data-icon="layers"></span><span class="tools-label">Workspace guide</span></button>
         <details class="export-menu">
           <summary aria-label="Export data"><span data-icon="download"></span><span class="export-text">Export</span><span class="tiny-chevron" data-icon="chevron"></span></summary>
           <div class="menu-panel">
@@ -41,6 +42,14 @@
       </div>
     </div>
   </header>
+  <dialog id="workspace-guide" class="workspace-dialog" aria-labelledby="guide-title">
+    <div class="guide-head"><div><div class="card-kicker">WORKSPACE</div><h2 id="guide-title">Explore UrbanSynq</h2></div>
+      <button type="button" id="close-guide" aria-label="Close workspace guide">×</button></div>
+    <p>Jump to a view or review how the data is used.</p>
+    <label class="guide-search">Find a view<input id="guide-search" type="search" placeholder="Search views…"></label>
+    <div id="guide-results" class="guide-results"></div>
+    <aside class="guide-note"><strong>Data and assumptions</strong><p>BDG2 supplies measured electricity. Inventory, tariffs and circuit ratings are representative assumptions. Scenario savings are estimates.</p></aside>
+  </dialog>
   <main class="workspace">
     <section class="hero" id="hero">
       <div class="hero-copy">

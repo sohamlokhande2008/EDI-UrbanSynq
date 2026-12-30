@@ -270,3 +270,40 @@ async function start() {
   } catch (e) { notice(e.message); }
 }
 start();
+
+
+// The guide uses the existing page navigation and stays available in portable builds.
+(function initWorkspaceGuide() {
+  const dialog=document.getElementById("workspace-guide");
+  const trigger=document.getElementById("workspace-tools");
+  const search=document.getElementById("guide-search");
+  const results=document.getElementById("guide-results");
+  if (!dialog || !trigger || !search || !results) return;
+  const views=[
+    ["overview","Overview","Measured and modelled energy"],
+    ["hourly","Hourly data","Weekday heatmap and load duration"],
+    ["calibration","Calibration","Scale factors and monthly residuals"],
+    ["circuit","3D twin","Representative electrical network"],
+    ["scenarios","Scenarios","Compare projected interventions"],
+    ["benchmark","Benchmark","Training and held-out evaluation"]
+  ];
+  function showResults() {
+    const term=search.value.trim().toLowerCase();
+    const matches=views.filter(v => v.join(" ").toLowerCase().includes(term));
+    results.innerHTML=matches.length ? matches.map(([id,title,description]) =>
+      '<a href="#'+id+'"'+(state.page===id?' aria-current="page"':'')+'>'+icon(id)+
+      '<span><strong>'+title+'</strong><small>'+description+'</small></span></a>').join("") :
+      '<p role="status">No matching views. Try another search.</p>';
+  }
+  trigger.addEventListener("click",() => {
+    search.value=""; showResults(); dialog.showModal(); search.focus();
+  });
+  document.getElementById("close-guide").addEventListener("click",() => dialog.close());
+  search.addEventListener("input",showResults);
+  results.addEventListener("click",e => { if (e.target.closest("a")) dialog.close(); });
+  dialog.addEventListener("close",() => trigger.focus());
+  dialog.addEventListener("click",e => { if (e.target===dialog) {
+    const r=dialog.getBoundingClientRect();
+    if (e.clientX<r.left || e.clientX>r.right || e.clientY<r.top || e.clientY>r.bottom) dialog.close();
+  }});
+})();
