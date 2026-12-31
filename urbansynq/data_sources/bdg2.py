@@ -125,9 +125,15 @@ class BDG2Source:
         return cfg.model_copy(update={"building": updated_info})
 
     def get_inventory(self) -> pd.DataFrame:
-        """Return representative inventory scaled to the building's mean load (assumed)."""
+        """Return representative inventory scaled by floor area (assumed).
+
+        The load per m2 comes from training buildings only, so this building's own
+        consumption is never used.
+        """
         inv = pd.read_csv(_DATA_DIR / "inventory.example.csv").copy()
-        mean_kw = float(self._meta.get("mean_kwh") or self._hourly["kwh"].mean())
+        train = load_metadata(bdg2_dir=self._dir, split="train")
+        intensity = float((train["mean_kwh"] / train["sqm"]).median())
+        mean_kw = intensity * float(self._meta["sqm"])
         # Base example inventory is ~45-50 kW connected; scale count proportionally.
         scale = max(0.25, mean_kw / 35.0)
         inv["count"] = (inv["count"] * scale).round().astype(int).clip(lower=1)

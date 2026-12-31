@@ -100,8 +100,14 @@ expansion_hourly = (
 )
 
 # Run all 6 core scenarios so the comparison table is always live.
+# Comparing expected and actual solar needs real generation readings.
+has_generation = bills["solar_generation_kwh"].sum() > 0
 results = [
-    scenarios.apply_existing_solar(bills, building, tariff, hourly=existing_hourly),
+    *(
+        [scenarios.apply_existing_solar(bills, building, tariff, hourly=existing_hourly)]
+        if has_generation
+        else []
+    ),
     scenarios.apply_self_consumption(bills, building, tariff),
     scenarios.apply_load_shift(bills, building, tariff, shift_kwh_per_month=float(shift_kwh)),
     scenarios.apply_solar_expansion(

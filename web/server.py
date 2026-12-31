@@ -14,6 +14,7 @@ import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
 import pvlib  # noqa: E402
 from starlette.applications import Starlette  # noqa: E402
+from starlette.exceptions import HTTPException  # noqa: E402
 from starlette.requests import Request  # noqa: E402
 from starlette.responses import FileResponse, JSONResponse, Response  # noqa: E402
 from starlette.routing import Mount, Route  # noqa: E402
@@ -109,7 +110,7 @@ def _build_record(
     n_val = float(nmbe(m_arr, p_arr, p=p_deg))
     c_val = float(cv_rmse(m_arr, p_arr, p=p_deg))
     r2_val = _r2_score(m_arr, p_arr)
-    passed = bool(check_ashrae(n_val, c_val, "monthly"))
+    passed = check_ashrae(n_val, c_val, "monthly")["passes"]
     errs = _extra_error_metrics(m_arr, p_arr)
     annual_kwh = float(m_arr.sum()) * (12.0 / max(1, len(months)))
     eui = annual_kwh / sqm if sqm > 0 else 0.0
@@ -299,6 +300,17 @@ def _serialize_benchmark(
     return payload
 
 
+def _number(qp, name: str, default: float, low: float, high: float) -> float:
+    """Read a numeric query parameter, answering 400 for bad or out-of-range input."""
+    try:
+        value = float(qp.get(name, default))
+    except ValueError:
+        raise HTTPException(400, f"{name} must be a number") from None
+    if not low <= value <= high:  # also rejects NaN
+        raise HTTPException(400, f"{name} must be between {low} and {high}")
+    return value
+
+
 async def index(request: Request) -> Response:
     return FileResponse(STATIC_DIR / "index.html")
 
@@ -332,7 +344,7 @@ async def api_benchmark(request: Request) -> JSONResponse:
     qp = request.query_params
     mode = qp.get("mode", "ac_vs_rest")
     holdout = qp.get("holdout", "spatial")
-    train_months = int(qp.get("train_months", "8"))
+    train_months = int(_number(qp, "train_months", 8, 4, 10))
     return JSONResponse(_serialize_benchmark(mode, holdout, train_months))
 
 
@@ -384,12 +396,12 @@ async def api_scenarios(request: Request) -> JSONResponse:
     bid = qp.get("id")
     if not bid or bid not in all_ids:
         bid = all_ids[0]
-    shift_kwh = float(qp.get("shift_kwh", 500))
-    extra_kwp = float(qp.get("extra_kwp", 15))
-    target_pf = float(qp.get("target_pf", 0.98))
-    demand_pct = float(qp.get("demand_pct", 10))
-    escalation_pct = float(qp.get("escalation_pct", 4.0))
-    discount_pct = float(qp.get("discount_pct", 8.0))
+    shift_kwh = _number(qp, "shift_kwh", 500, 0, 1e7)
+    extra_kwp = _number(qp, "extra_kwp", 15, 0, 10000)
+    target_pf = _number(qp, "target_pf", 0.98, 0.5, 1)
+    demand_pct = _number(qp, "demand_pct", 10, 0, 100)
+    escalation_pct = _number(qp, "escalation_pct", 4.0, -50, 50)
+    discount_pct = _number(qp, "discount_pct", 8.0, 0, 100)
 
     src = BDG2Source(building_id=bid)
     bills = src.get_bills()
@@ -425,7 +437,11 @@ async def api_scenarios(request: Request) -> JSONResponse:
     )
 
     results = [
-        scenarios.apply_existing_solar(bills, building, tariff, hourly=ex_h),
+        *(
+            [scenarios.apply_existing_solar(bills, building, tariff, hourly=ex_h)]
+            if bills["solar_generation_kwh"].sum() > 0
+            else []
+        ),
         scenarios.apply_self_consumption(bills, building, tariff),
         scenarios.apply_load_shift(bills, building, tariff, shift_kwh_per_month=shift_kwh),
         scenarios.apply_solar_expansion(
@@ -497,7 +513,7 @@ async def download_split(request: Request) -> Response:
     if split == "results":
         mode = request.query_params.get("mode", "ac_vs_rest")
         holdout = request.query_params.get("holdout", "spatial")
-        train_months = int(request.query_params.get("train_months", "8"))
+        train_months = int(_number(request.query_params, "train_months", 8, 4, 10))
         bench = _serialize_benchmark(mode, holdout, train_months)
         rows = [
             {

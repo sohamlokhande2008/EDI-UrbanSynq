@@ -54,7 +54,8 @@ def test_bdg2_train_test_benchmark_passes_out_of_sample():
     assert len(bench.train_results) == 5
     assert len(bench.test_results) == 3
     test_agg = bench.aggregate_metrics("test")
-    assert test_agg["pass_rate"] == 100.0
+    # Without leakage, one of the three test buildings misses the NMBE limit.
+    assert test_agg["pass_rate"] == pytest.approx(200 / 3)
     assert test_agg["cv_rmse"] <= 15.0
     assert test_agg["r2"] >= 0.90
     summary = bench.summary_table()

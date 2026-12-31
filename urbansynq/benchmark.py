@@ -123,7 +123,7 @@ def _evaluate_source(
     c_val = float(cv_rmse(m_arr, p_arr, p=1))
     mae_val = float(np.mean(np.abs(m_arr - p_arr)))
     r2_val = _r2_score(m_arr, p_arr)
-    passed = bool(check_ashrae(n_val, c_val, "monthly"))
+    passed = check_ashrae(n_val, c_val, "monthly")["passes"]
     meta = src.metadata
 
     return BuildingEvaluation(

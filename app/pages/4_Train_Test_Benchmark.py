@@ -33,7 +33,7 @@ train_agg = bench.aggregate_metrics("train")
 test_agg = bench.aggregate_metrics("test")
 
 st.info(
-    "No data leakage: calibration scale factors are learned strictly from the **5 BDG2 Training "
+    "Calibration scale factors are learned strictly from the **5 BDG2 Training "
     "buildings**, then frozen and evaluated on the **3 unseen Testing buildings** "
     "(Education, Office, Assembly)."
 )
