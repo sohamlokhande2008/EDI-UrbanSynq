@@ -9,7 +9,11 @@ description = "Turn building electricity bills and a single-line diagram into a 
 requires-python = ">=3.11"
 
 [tool.setuptools.packages.find]
-include = ["urbansynq*"]
+include = ["urbansynq*", "webapp*", "web*"]
+
+[tool.setuptools.package-data]
+webapp = ["static/*"]
+web = ["static/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -25,3 +29,4 @@ select = ["E", "F", "I", "B"]
 
 [tool.ruff.lint.isort]
 known-first-party = ["urbansynq"]
+

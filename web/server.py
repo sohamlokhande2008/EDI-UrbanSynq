@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import sys
 from pathlib import Path
 
@@ -14,6 +15,7 @@ import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
 import pvlib  # noqa: E402
 from starlette.applications import Starlette  # noqa: E402
+from starlette.concurrency import run_in_threadpool  # noqa: E402
 from starlette.requests import Request  # noqa: E402
 from starlette.responses import FileResponse, JSONResponse, Response  # noqa: E402
 from starlette.routing import Mount, Route  # noqa: E402
@@ -27,6 +29,8 @@ from urbansynq.data_sources.bdg2 import BDG2Source, list_buildings, load_metadat
 from urbansynq.layout import load_building, rollup_loads  # noqa: E402
 from urbansynq.metrics import check_ashrae, cv_rmse, nmbe  # noqa: E402
 from urbansynq.solar import solar_hourly  # noqa: E402
+from webapp.server import STATIC as WORKSPACE_STATIC  # noqa: E402
+from webapp.server import workspace_response  # noqa: E402
 
 STATIC_DIR = Path(__file__).with_name("static")
 THREE_JS_PATH = ROOT / "app" / "components" / "vendor" / "three.min.js"
@@ -425,7 +429,6 @@ async def api_scenarios(request: Request) -> JSONResponse:
     )
 
     results = [
-        scenarios.apply_existing_solar(bills, building, tariff, hourly=ex_h),
         scenarios.apply_self_consumption(bills, building, tariff),
         scenarios.apply_load_shift(bills, building, tariff, shift_kwh_per_month=shift_kwh),
         scenarios.apply_solar_expansion(
@@ -451,6 +454,9 @@ async def api_scenarios(request: Request) -> JSONResponse:
             cost=50000.0,
         ),
     ]
+
+    if bills["solar_generation_kwh"].sum() > 0:
+        results.insert(0, scenarios.apply_existing_solar(bills, building, tariff, hourly=ex_h))
 
     items = []
     for r in results:
@@ -538,8 +544,34 @@ async def api_health(request: Request) -> Response:
     return Response(json.dumps({"ok": True}), media_type="application/json")
 
 
+async def workspace_index(request: Request) -> Response:
+    return FileResponse(WORKSPACE_STATIC / "index.html")
+
+
+async def workspace_api(request: Request) -> Response:
+    """Serve the redesigned workspace while retaining the existing API routes."""
+    try:
+        result = await run_in_threadpool(
+            workspace_response, request.path_params["operation"], dict(request.query_params)
+        )
+        if result is None:
+            return JSONResponse({"error": "Unknown workspace operation."}, status_code=404)
+        body, mime, filename = result
+        headers = {"Content-Type": mime}
+        if filename:
+            headers["Content-Disposition"] = f'attachment; filename="{filename}"'
+        return Response(body, headers=headers)
+    except (ValueError, KeyError) as exc:
+        return JSONResponse({"error": str(exc)}, status_code=400)
+    except Exception:
+        logging.getLogger(__name__).exception("Workspace request failed")
+        return JSONResponse({"error": "Unable to load model data."}, status_code=500)
+
+
 routes = [
-    Route("/", index),
+    Route("/", workspace_index),
+    Route("/legacy", index),
+    Route("/api/workspace/{operation}", workspace_api),
     Route("/vendor/three.min.js", three_js),
     Route("/api/health", api_health),
     Route("/api/overview", api_overview),
@@ -548,6 +580,9 @@ routes = [
     Route("/api/scenarios", api_scenarios),
     Route("/api/download/{split}.csv", download_split),
     Mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static"),
+    Mount("/", StaticFiles(directory=str(WORKSPACE_STATIC), html=True), name="workspace"),
 ]
 
 app = Starlette(debug=False, routes=routes)
+
+

@@ -32,6 +32,15 @@ pytest --cov=urbansynq
 ## Run the app
 From the repo root:
 ```bash
+python -m uvicorn web.server:app --host 127.0.0.1 --port 8502
+```
+Open http://127.0.0.1:8502 for the UrbanSynq web workspace. It includes BDG2
+hourly diagnostics, calibration, the Three.js circuit twin, scenarios and the
+held-out benchmark. The earlier dashboard is available at `/legacy`.
+See `webapp/README.md` for the portable build and data assumptions.
+
+For the Streamlit app:
+```bash
 streamlit run app/Home.py
 ```
 Only the `example` data source works for now; the others show a "not ready yet" message.
@@ -58,3 +67,4 @@ Use GitHub Desktop. Fetch/Pull before you start, edit only the files you own, co
 | `docs/TASK_LOG.md` | Important changes by date |
 | `docs/team_readmes/` | One brief per role |
 | `docs/config_format.md` | Building config format |
+

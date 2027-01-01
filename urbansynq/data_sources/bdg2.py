@@ -124,10 +124,13 @@ class BDG2Source:
         )
         return cfg.model_copy(update={"building": updated_info})
 
-    def get_inventory(self) -> pd.DataFrame:
-        """Return representative inventory scaled to the building's mean load (assumed)."""
+    def get_inventory(self, *, reference_mean_kw: float | None = None) -> pd.DataFrame:
+        """Scale assumed inventory using a reference load, or observed mean for local fitting."""
         inv = pd.read_csv(_DATA_DIR / "inventory.example.csv").copy()
-        mean_kw = float(self._meta.get("mean_kwh") or self._hourly["kwh"].mean())
+        mean_kw = (
+            float(reference_mean_kw) if reference_mean_kw is not None
+            else float(self._meta.get("mean_kwh") or self._hourly["kwh"].mean())
+        )
         # Base example inventory is ~45-50 kW connected; scale count proportionally.
         scale = max(0.25, mean_kw / 35.0)
         inv["count"] = (inv["count"] * scale).round().astype(int).clip(lower=1)
@@ -176,3 +179,4 @@ class BDG2Source:
 def get_source(building_id: str | None = None, split: str | None = None) -> BDG2Source:
     """Factory function returning a configured BDG2Source."""
     return BDG2Source(building_id=building_id, split=split)
+

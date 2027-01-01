@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f7f8fc">
+  <title>UrbanSynq — Building intelligence</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script defer src="/panels.js"></script>
+  <script defer src="/insights.js"></script>
+  <script defer src="/app.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="#overview" aria-label="UrbanSynq home">
+        <svg class="brand-mark" viewBox="0 0 44 44" aria-hidden="true">
+          <rect width="44" height="44" rx="13" fill="#2639c9"/>
+          <path d="m8 18 14-8 14 8-14 8z" fill="#d6e2ff"/>
+          <path d="m8 23 14 8 14-8v4l-14 8-14-8z" fill="#9eb7ff"/>
+          <path d="m8 16 14 8 14-8" stroke="#fff" stroke-width="1.5" fill="none"/>
+        </svg>
+        <span>Urban<span class="brand-accent">Synq</span><small>BUILDING INTELLIGENCE</small></span>
+      </a>
+      <nav class="main-nav" aria-label="Main navigation">
+        <a href="#overview" data-page="overview">Overview</a>
+        <a href="#hourly" data-page="hourly">Hourly data</a>
+        <a href="#calibration" data-page="calibration">Calibration</a>
+        <a href="#circuit" data-page="circuit">3D twin</a>
+        <a href="#scenarios" data-page="scenarios">Scenarios</a>
+        <a href="#benchmark" data-page="benchmark">Benchmark</a>
+      </nav>
+      <div class="header-actions">
+        <button class="workspace-tools" id="workspace-tools" type="button" aria-haspopup="dialog" aria-label="Open workspace guide"><span data-icon="layers"></span><span class="tools-label">Workspace guide</span></button>
+        <details class="export-menu">
+          <summary aria-label="Export data"><span data-icon="download"></span><span class="export-text">Export</span><span class="tiny-chevron" data-icon="chevron"></span></summary>
+          <div class="menu-panel">
+            <a id="export" href="/api/workspace/export"><span data-icon="download"></span> Monthly CSV</a>
+            <a id="report" href="/api/workspace/report"><span data-icon="report"></span> PDF report</a>
+          </div>
+        </details>
+      </div>
+    </div>
+  </header>
+  <dialog id="workspace-guide" class="workspace-dialog" aria-labelledby="guide-title">
+    <div class="guide-head"><div><div class="card-kicker">WORKSPACE</div><h2 id="guide-title">Explore UrbanSynq</h2></div>
+      <button type="button" id="close-guide" aria-label="Close workspace guide">×</button></div>
+    <p>Jump to a view or review how the data is used.</p>
+    <label class="guide-search">Find a view<input id="guide-search" type="search" placeholder="Search views…"></label>
+    <div id="guide-results" class="guide-results"></div>
+    <aside class="guide-note"><strong>Data and assumptions</strong><p>BDG2 supplies measured electricity. Inventory, tariffs and circuit ratings are representative assumptions. Scenario savings are estimates.</p></aside>
+  </dialog>
+  <main class="workspace">
+    <section class="hero" id="hero">
+      <div class="hero-copy">
+        <div class="eyebrow"><span class="eyebrow-dot"></span> ENERGY WORKSPACE <span class="eyebrow-sep">/</span> BDG2</div>
+        <h1>Building energy,<br><em>in focus.</em></h1>
+        <p>Explore measured electricity, calibrated models and the systems behind each building.</p>
+        <div class="hero-actions">
+          <a class="primary-button" href="#circuit"><span data-icon="cube"></span> Open 3D twin <span data-icon="arrow"></span></a>
+          <a class="text-button" href="#calibration">Inspect model <span data-icon="arrow"></span></a>
+        </div>
+      </div>
+      <div class="hero-visual" aria-hidden="true"><img src="/city.svg" alt="" width="620" height="330"></div>
+      <div class="hero-index" aria-hidden="true">FIG. 01 <span></span> ENERGY MODEL</div>
+    </section>
+    <section class="workspace-bar" id="workspace-bar">
+      <div>
+        <div class="section-kicker"><span></span> <span id="section-kicker">BUILDING SNAPSHOT</span></div>
+        <h2 id="section-title">Energy overview</h2>
+        <p id="context-line">Loading BDG2 building data…</p>
+      </div>
+      <label class="building-picker">
+        <span class="picker-icon" data-icon="building"></span>
+        <span class="picker-text"><small>SELECT BUILDING</small>
+          <select id="building" aria-label="Select building"><option>Loading…</option></select>
+        </span>
+        <span class="picker-chevron" data-icon="chevron"></span>
+      </label>
+    </section>
+    <div id="notice" class="notice" role="status" hidden></div>
+    <div id="view" aria-live="polite"><div class="loading">Loading workspace…</div></div>
+    <footer class="footer">
+      <span><strong>UrbanSynq</strong> / Building intelligence</span>
+      <span><i></i> <span id="data-status">BDG2 data workspace</span></span>
+    </footer>
+  </main>
+</body>
+</html>
