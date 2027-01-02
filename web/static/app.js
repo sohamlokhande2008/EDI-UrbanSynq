@@ -622,11 +622,11 @@
     );
 
     $("tblScenarios").innerHTML =
-      "<thead><tr><th>Scenario</th><th>Saving (₹/yr)</th><th>CO₂ (kg/yr)</th><th>Trees eq.</th><th>Capex (₹)</th><th>Payback</th></tr></thead><tbody>" +
+      "<thead><tr><th>Scenario</th><th>Saving (₹/yr)</th><th>Max Demand (kVA)</th><th>CO₂ (kg/yr)</th><th>Trees eq.</th><th>Capex (₹)</th><th>Payback</th></tr></thead><tbody>" +
       sc
         .map(
           (s) =>
-            `<tr><td>${s.name}</td><td class="num">₹ ${fmt0(s.annual_saving)}</td><td class="num">${fmt0(s.co2_saved_kg)}</td><td class="num">${s.trees_eq}</td><td class="num">${s.cost ? "₹ " + fmt0(s.cost) : "—"}</td><td class="num">${s.payback_years !== null ? s.payback_years + " yr" : "—"}</td></tr>`
+            `<tr><td>${s.name}</td><td class="num">₹ ${fmt0(s.annual_saving)}</td><td class="num">${fmt1(s.new_max_demand_kva)}</td><td class="num">${fmt0(s.co2_saved_kg)}</td><td class="num">${s.trees_eq}</td><td class="num">${s.cost ? "₹ " + fmt0(s.cost) : "—"}</td><td class="num">${s.payback_years !== null ? s.payback_years + " yr" : "—"}</td></tr>`
         )
         .join("") +
       "</tbody>";

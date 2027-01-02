@@ -1,118 +1,795 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>UrbanSynq Studio</title>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UrbanSynq · Studio</title>
 <style>
-body{margin:0;padding:16px;font:14px system-ui,sans-serif;background:#0f172a;color:#e2e8f0}
-a{color:#7dd3fc}section{background:#1e293b;border-radius:10px;padding:14px;margin-top:14px}
-input,button,textarea,select{font:inherit;margin:4px;padding:5px;border-radius:6px}
-#view{height:460px;touch-action:none}#bars{display:flex;align-items:flex-end;height:140px;gap:2px}
-#bars div{flex:1;background:#38bdf8}
-</style></head><body>
-<a href="/">← Dashboard</a><h1>Studio</h1>
-<section><h2>2D layout to 3D simulation</h2>
-<p>Upload a plan with dark walls on a light background. Click the floor to add a load; click a load to switch it on or off. Drag to rotate, scroll to zoom. Symbols in the drawing are not recognised automatically.</p>
-<input type="file" id="plan" accept="image/*">
-<select id="kind"><option value="0.1">Lights 0.1 kW</option><option value="1.5">AC 1.5 kW</option><option value="0.3">Computers 0.3 kW</option><option value="3">Motor 3 kW</option></select>
-<b id="live"></b><div id="view"></div></section>
-<section><h2>UrbanPulse forecast</h2>
-<p>Upload a CSV or type one bill per line as <code>YYYY-MM,kWh</code>.</p>
-<input type="file" id="csv" accept=".csv,.txt"><br>
-<textarea id="bills" rows="5" cols="30" placeholder="2026-11,12400&#10;2026-12,11850"></textarea><br>
-Forecast month <input type="month" id="month" value="2027-01"><button id="go">Forecast</button>
-<p id="out"></p><div id="bars"></div></section>
+  :root {
+    --bg: #09090b; --panel: #111114; --panel-2: #17171b;
+    --border: #242429; --border-hi: #3f3f46;
+    --text: #f4f4f5; --muted: #a1a1aa; --dim: #71717a;
+    --cyan: #22d3ee; --green: #10b981; --pink: #f472b6;
+    --amber: #f59e0b; --indigo: #818cf8; --radius: 12px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    min-height: 100%; background: var(--bg); color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+    font-size: 14px; -webkit-font-smoothing: antialiased;
+  }
+  .num { font-variant-numeric: tabular-nums; }
+  .muted { color: var(--muted); font-size: 12px; }
+  .c-cyan { color: var(--cyan); } .c-green { color: var(--green); }
+  .c-amber { color: var(--amber); } .c-pink { color: var(--pink); }
+
+  /* Navbar */
+  .topbar {
+    position: sticky; top: 0; z-index: 50; height: 56px;
+    display: flex; align-items: center; justify-content: space-between; gap: 14px;
+    padding: 0 24px; background: rgba(9,9,11,0.88);
+    border-bottom: 1px solid var(--border); backdrop-filter: blur(14px);
+  }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 14.5px; }
+  .brand a { color: var(--muted); text-decoration: none; font-size: 12.5px; font-weight: 500; }
+  .brand a:hover { color: var(--text); }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--cyan); }
+  .seg {
+    display: inline-flex; padding: 3px; border-radius: 8px;
+    background: var(--panel); border: 1px solid var(--border); gap: 2px;
+  }
+  .seg-btn {
+    border: 0; background: transparent; color: var(--muted); padding: 6px 12px;
+    border-radius: 6px; font-size: 12.5px; font-weight: 500; cursor: pointer;
+  }
+  .seg-btn:hover { color: var(--text); }
+  .seg-btn.active { background: var(--panel-2); color: var(--text); border: 1px solid var(--border-hi); }
+  .ghost-btn, .btn-primary, .chip {
+    padding: 6px 11px; border-radius: 7px; font-size: 12px; font-weight: 500;
+    cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; gap: 5px;
+    border: 1px solid var(--border); background: transparent; color: var(--muted);
+  }
+  .ghost-btn:hover, .chip:hover { color: var(--text); border-color: var(--border-hi); }
+  .chip.active { color: var(--text); border-color: var(--cyan); background: rgba(34,211,238,0.1); }
+  .btn-primary {
+    border: 0; background: var(--text); color: var(--bg); font-weight: 600; padding: 8px 14px;
+  }
+  .btn-primary:hover { opacity: 0.88; }
+
+  /* Layout */
+  .main { max-width: 1320px; margin: 0 auto; padding: 22px 24px 48px; }
+  .tab { display: none; }
+  .tab.active { display: block; animation: fadeIn 0.2s ease; }
+  @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+
+  .panel {
+    background: var(--panel); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 18px;
+  }
+  .badge {
+    display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 6px;
+    font-size: 11px; font-weight: 500; border: 1px solid var(--border);
+    background: var(--panel-2); color: var(--muted); white-space: nowrap;
+  }
+  .badge.ok { color: var(--green); border-color: rgba(16,185,129,0.35); background: rgba(16,185,129,0.08); }
+  .badge.cyan { color: var(--cyan); border-color: rgba(34,211,238,0.35); background: rgba(34,211,238,0.08); }
+
+  /* 2D -> 3D Grid Simulator */
+  .sim-grid { display: grid; grid-template-columns: 1fr 290px; gap: 16px; align-items: start; }
+  .sim-toolbar {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+    gap: 10px; margin-bottom: 12px;
+  }
+  .sim-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+  .canvas-wrap {
+    position: relative; height: calc(100vh - 205px); min-height: 480px;
+    border-radius: 12px; overflow: hidden; border: 1px solid var(--border);
+    background: #0c0c10;
+  }
+  #stage3d { width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
+  #stage3d.dragging { cursor: grabbing; }
+  .canvas-hud {
+    position: absolute; bottom: 12px; left: 12px; padding: 5px 10px; border-radius: 999px;
+    background: rgba(9,9,11,0.82); border: 1px solid var(--border);
+    font-size: 11px; color: var(--muted); pointer-events: none;
+  }
+  .canvas-top-hud {
+    position: absolute; top: 12px; right: 12px; display: flex; gap: 6px;
+  }
+  input[type=file] { display: none; }
+  select, input[type=month], input[type=number], textarea {
+    background: var(--bg); border: 1px solid var(--border); color: var(--text);
+    border-radius: 7px; padding: 6px 9px; font: inherit; font-size: 12.5px;
+  }
+  textarea { width: 100%; resize: vertical; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; line-height: 1.5; }
+  input[type=range] { width: 100%; accent-color: var(--cyan); cursor: pointer; }
+
+  .side-stack { display: flex; flex-direction: column; gap: 12px; }
+  .kpi-mini-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-top: 10px; }
+  .kpi-mini {
+    background: var(--panel-2); border: 1px solid var(--border);
+    border-radius: 8px; padding: 10px; display: flex; flex-direction: column; gap: 2px;
+  }
+  .kpi-mini span { font-size: 10.5px; color: var(--dim); }
+  .kpi-mini strong { font-size: 15px; font-weight: 600; }
+  .ctrl-row { display: flex; flex-direction: column; gap: 4px; margin-top: 10px; font-size: 11.5px; color: var(--muted); }
+  .ctrl-row div { display: flex; justify-content: space-between; }
+  .load-list { max-height: 220px; overflow-y: auto; margin-top: 8px; display: flex; flex-direction: column; gap: 5px; }
+  .load-item {
+    display: flex; justify-content: space-between; align-items: center; gap: 8px;
+    padding: 6px 8px; border-radius: 7px; background: var(--panel-2);
+    border: 1px solid var(--border); font-size: 12px;
+  }
+  .load-item.off { opacity: 0.45; }
+  .load-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; margin-right: 6px; }
+
+  /* UrbanPulse ML Forecast */
+  .ml-grid { display: grid; grid-template-columns: 330px 1fr; gap: 16px; align-items: start; }
+  .kpi-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 14px; }
+  .kpi-card {
+    background: var(--panel); border: 1px solid var(--border);
+    border-radius: 10px; padding: 14px; display: flex; flex-direction: column; gap: 3px;
+  }
+  .kpi-card span { font-size: 11px; color: var(--muted); }
+  .kpi-card strong { font-size: 21px; font-weight: 600; }
+  .kpi-card small { font-size: 11px; color: var(--dim); }
+  .meta-strip {
+    display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+    gap: 8px; margin-bottom: 14px;
+  }
+  .chart-bars { width: 100%; height: 220px; display: block; cursor: crosshair; }
+  .tooltip {
+    position: fixed; z-index: 200; pointer-events: none; padding: 7px 10px;
+    border-radius: 8px; background: rgba(17,17,20,0.96); border: 1px solid var(--border-hi);
+    font-size: 11.5px; line-height: 1.45; box-shadow: 0 10px 28px rgba(0,0,0,0.5);
+  }
+  .table-wrap { max-height: 260px; overflow-y: auto; margin-top: 12px; }
+  table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  th, td { padding: 7px 9px; text-align: left; border-bottom: 1px solid var(--border); }
+  th { color: var(--dim); font-size: 11px; font-weight: 500; text-transform: uppercase; position: sticky; top: 0; background: var(--panel); }
+  .mt-12 { margin-top: 12px; }
+  .error-msg { color: var(--pink); font-size: 12px; margin-top: 8px; }
+  @media (max-width: 960px) {
+    .sim-grid, .ml-grid { grid-template-columns: 1fr; }
+    .kpi-4 { grid-template-columns: repeat(2, 1fr); }
+  }
+</style>
+</head>
+<body>
+
+<div id="tooltip" class="tooltip" hidden></div>
+
+<header class="topbar">
+  <div class="brand">
+    <a href="/">← Overview</a>
+    <span class="dot"></span>
+    <span>UrbanSynq Studio</span>
+  </div>
+
+  <div class="seg" role="tablist">
+    <button class="seg-btn active" data-tab="sim">2D → 3D Layout</button>
+    <button class="seg-btn" data-tab="ml">UrbanPulse ML Forecast</button>
+  </div>
+
+  <div class="brand">
+    <button id="btnTheme" class="ghost-btn">Light 3D</button>
+  </div>
+</header>
+
+<main class="main">
+
+  <!-- TAB 1: 2D LAYOUT -> REAL-TIME 3D SIMULATION -->
+  <section id="tab-sim" class="tab active">
+    <div class="sim-toolbar">
+      <div class="sim-tools">
+        <label class="btn-primary" for="planInput">Upload 2D Layout</label>
+        <input id="planInput" type="file" accept="image/*">
+        <button id="btnSampleGrid" class="chip">Sample Grid</button>
+        <span class="muted" style="margin-left:6px">Place:</span>
+        <select id="loadKind">
+          <option value="lights">Lights · 0.15 kW</option>
+          <option value="ac">AC Unit · 1.5 kW</option>
+          <option value="pc">Computers · 0.35 kW</option>
+          <option value="motor">Lab / Motor · 3.0 kW</option>
+          <option value="solar">Solar PV · 2.5 kWp</option>
+        </select>
+        <button id="btnAutoPop" class="chip">Auto-Populate</button>
+        <button id="btnUndo" class="chip">Undo</button>
+        <button id="btnClearLoads" class="chip">Clear</button>
+      </div>
+      <div class="sim-tools">
+        <button id="camIso" class="chip">Iso</button>
+        <button id="camTop" class="chip">Top</button>
+        <button id="camReset" class="chip">Reset</button>
+      </div>
+    </div>
+
+    <div class="sim-grid">
+      <div class="canvas-wrap">
+        <canvas id="stage3d"></canvas>
+        <div class="canvas-top-hud">
+          <span id="wallCountBadge" class="badge">Sample Grid Ready</span>
+          <span id="netBadge" class="badge cyan num">0.0 kW net</span>
+        </div>
+        <div class="canvas-hud">Click floor to place load · Click 3D block to toggle ON/OFF · Drag to orbit · Scroll to zoom</div>
+      </div>
+
+      <aside class="side-stack">
+        <div class="panel">
+          <div style="display:flex;justify-content:space-between;align-items:center">
+            <strong style="font-size:13px">Live Simulation</strong>
+            <span class="badge ok">WebGL</span>
+          </div>
+          <div class="kpi-mini-grid">
+            <div class="kpi-mini"><span>Gross Load</span><strong id="kGross" class="num">0.0 kW</strong></div>
+            <div class="kpi-mini"><span>Solar PV</span><strong id="kSolar" class="num c-green">0.0 kWp</strong></div>
+            <div class="kpi-mini"><span>Net Grid</span><strong id="kNet" class="num c-cyan">0.0 kW</strong></div>
+            <div class="kpi-mini"><span>Est. Bill/mo</span><strong id="kBill" class="num">₹ 0</strong></div>
+          </div>
+          <div class="ctrl-row">
+            <div><span>Wall Threshold</span><span id="vThresh" class="num">150</span></div>
+            <input id="slThresh" type="range" min="40" max="230" value="150">
+          </div>
+          <div class="ctrl-row">
+            <div><span>Wall Height</span><span id="vHeight" class="num">2.0 m</span></div>
+            <input id="slHeight" type="range" min="0.8" max="4.0" step="0.2" value="2.0">
+          </div>
+          <div class="ctrl-row">
+            <div><span>Avg Usage (hrs/day)</span><span id="vHours" class="num">8 h</span></div>
+            <input id="slHours" type="range" min="1" max="24" step="1" value="8">
+          </div>
+        </div>
+
+        <div class="panel">
+          <div style="display:flex;justify-content:space-between;align-items:center">
+            <strong style="font-size:13px">Placed Assets</strong>
+            <span id="kCount" class="muted num">0</span>
+          </div>
+          <div id="loadList" class="load-list">
+            <p class="muted" style="padding:8px 0">No loads placed yet. Click the floor or press Auto-Populate.</p>
+          </div>
+        </div>
+      </aside>
+    </div>
+  </section>
+
+  <!-- TAB 2: URBANPULSE ML FORECAST -->
+  <section id="tab-ml" class="tab">
+    <div class="ml-grid">
+      <div class="panel">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+          <strong style="font-size:14px">Upload Building Bills</strong>
+          <span class="badge cyan">UrbanPulse</span>
+        </div>
+        <p class="muted" style="margin-bottom:10px">Upload a CSV (<code>month,kwh_import</code> or <code>YYYY-MM,kWh</code>) or enter bills below.</p>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">
+          <label class="chip" for="csvInput">Upload CSV</label>
+          <input id="csvInput" type="file" accept=".csv,.txt">
+          <button id="btnSampleBills" class="chip">Sample Bills</button>
+        </div>
+        <textarea id="billsBox" rows="7" placeholder="2026-10,14200&#10;2026-11,12600&#10;2026-12,11900"></textarea>
+
+        <div class="ctrl-row">
+          <div><span>Forecast Month</span></div>
+          <input id="fcMonth" type="month" value="2027-01" style="width:100%">
+        </div>
+        <div class="ctrl-row">
+          <div><span>Tariff Rate (₹/kWh, assumed)</span><span id="vRate" class="num">₹ 8.0</span></div>
+          <input id="fcRate" type="number" min="0" max="100" step="0.5" value="8" style="width:100%">
+        </div>
+        <button id="btnRunMl" class="btn-primary" style="width:100%;justify-content:center;margin-top:14px">Run UrbanPulse Forecast</button>
+        <div id="mlError" class="error-msg"></div>
+      </div>
+
+      <div>
+        <div class="panel meta-strip">
+          <div>
+            <strong style="font-size:15px">UrbanPulse</strong>
+            <span class="muted" id="mlAlgo" style="margin-left:8px">Ridge Regression (Weekday + 3-Harmonic Fourier) · Trained on 5 BDG2 buildings</span>
+          </div>
+          <span id="mlTestBadge" class="badge ok">Test MAPE —</span>
+        </div>
+
+        <div class="kpi-4">
+          <div class="kpi-card"><span>1-Month Forecast</span><strong id="mTotal" class="num c-cyan">—</strong><small id="mDays">— days</small></div>
+          <div class="kpi-card"><span>Average Day</span><strong id="mAvgDay" class="num">—</strong><small id="mWkSplit">Weekday vs weekend</small></div>
+          <div class="kpi-card"><span>Est. Monthly Bill</span><strong id="mBill" class="num">—</strong><small>Assumed tariff rate</small></div>
+          <div class="kpi-card"><span>Est. CO₂ Emissions</span><strong id="mCo2" class="num c-green">—</strong><small>0.82 kg / kWh (assumed)</small></div>
+        </div>
+
+        <div class="panel">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;flex-wrap:wrap;gap:8px">
+            <div>
+              <strong style="font-size:13.5px">Daily Electricity Assumption (kWh)</strong>
+              <span class="muted" style="margin-left:8px">Cyan = weekday · Indigo = weekend</span>
+            </div>
+            <div style="display:flex;gap:6px;align-items:center">
+              <span id="mPeakLow" class="badge">—</span>
+              <button id="btnDlForecast" class="chip" disabled>Download CSV</button>
+            </div>
+          </div>
+          <canvas id="fcCanvas" class="chart-bars" height="220"></canvas>
+          <div class="table-wrap">
+            <table id="tblDaily"></table>
+          </div>
+        </div>
+
+        <div class="panel mt-12">
+          <div class="muted" id="mlTrainedOn">Trained on the 5 BDG2 Education training datasets. Out-of-sample error is measured on the 3 unseen test buildings.</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+</main>
+
 <script src="/vendor/three.min.js"></script>
 <script>
-const $ = id => document.getElementById(id), view = $("view");
-const renderer = new THREE.WebGLRenderer({antialias:true}); view.appendChild(renderer.domElement);
-const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(45, 1, 0.1, 500);
-scene.add(new THREE.HemisphereLight(0xffffff, 0x334155, 1.1));
-const floor = new THREE.Mesh(new THREE.PlaneGeometry(40, 40), new THREE.MeshLambertMaterial({color:0x475569}));
-floor.rotation.x = -Math.PI / 2; scene.add(floor);
-const panel = new THREE.Mesh(new THREE.BoxGeometry(1.5, 2, 1.5), new THREE.MeshLambertMaterial({color:0xfacc15}));
-panel.position.set(-19, 1, -19); scene.add(panel);
-let walls, loads = [], yaw = 0.6, pitch = 0.9, dist = 55, down = null;
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const fmt0 = (v) => Math.round(Number(v) || 0).toLocaleString("en-IN");
+  const fmt1 = (v) => (Number(v) || 0).toFixed(1);
+  const tip = $("tooltip");
 
-$("plan").onchange = e => {
-  if (!e.target.files || !e.target.files[0]) return;
-  const img = new Image();
-  img.onload = () => {
-    const n = 120, k = n / Math.max(img.width, img.height), w = Math.round(img.width * k) || 1, h = Math.round(img.height * k) || 1;
-    const c = document.createElement("canvas"); c.width = w; c.height = h;
-    const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, w, h); g.drawImage(img, 0, 0, w, h);
-    const px = g.getImageData(0, 0, w, h).data, cell = 40 / n, dark = [];
-    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-      const i = 4 * (y * w + x);
-      if (px[i] + px[i+1] + px[i+2] < 360) dark.push([(x - w / 2) * cell, (y - h / 2) * cell]);
-    }
-    if (walls) scene.remove(walls);
-    loads.forEach(l => scene.remove(l.mesh, l.wire, l.dot)); loads = [];
-    walls = new THREE.InstancedMesh(new THREE.BoxGeometry(cell, 1.6, cell), new THREE.MeshLambertMaterial({color:0xcbd5e1}), dark.length);
-    const m = new THREE.Matrix4();
-    dark.forEach((p, i) => walls.setMatrixAt(i, m.makeTranslation(p[0], 0.8, p[1])));
-    scene.add(walls); URL.revokeObjectURL(img.src);
+  function showTip(e, html) {
+    tip.innerHTML = html; tip.hidden = false;
+    tip.style.left = Math.min(window.innerWidth - tip.offsetWidth - 12, e.clientX + 12) + "px";
+    tip.style.top = Math.max(12, e.clientY - tip.offsetHeight - 10) + "px";
+  }
+  const hideTip = () => { tip.hidden = true; };
+
+  // Tab switch
+  document.querySelectorAll("[data-tab]").forEach((btn) =>
+    btn.addEventListener("click", () => {
+      document.querySelectorAll("[data-tab]").forEach((b) => b.classList.toggle("active", b === btn));
+      document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("active", t.id === "tab-" + btn.dataset.tab));
+      hideTip();
+      if (btn.dataset.tab === "ml" && lastForecast) drawDailyChart(lastForecast.daily);
+    })
+  );
+
+  // ================= 2D -> 3D SIMULATOR (THREE.JS) =================
+  const TYPES = {
+    lights: { label: "Lights",    kw: 0.15, color: 0xf59e0b, h: 0.55, w: 0.9,  solar: false },
+    ac:     { label: "AC Unit",   kw: 1.5,  color: 0x22d3ee, h: 1.15, w: 1.25, solar: false },
+    pc:     { label: "Computers", kw: 0.35, color: 0x818cf8, h: 0.75, w: 1.0,  solar: false },
+    motor:  { label: "Motor",     kw: 3.0,  color: 0xf472b6, h: 1.65, w: 1.35, solar: false },
+    solar:  { label: "Solar PV",  kw: 2.5,  color: 0x10b981, h: 0.25, w: 1.85, solar: true  },
   };
-  img.src = URL.createObjectURL(e.target.files[0]);
-};
 
-function addLoad(p, kw) {
-  const mesh = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshLambertMaterial({color:0x22c55e}));
-  mesh.position.set(p.x, 2.2, p.z);
-  const a = new THREE.Vector3(-19, 2.5, -19), b = mesh.position.clone();
-  const wire = new THREE.Line(new THREE.BufferGeometry().setFromPoints([a, b]), new THREE.LineBasicMaterial({color:0x38bdf8}));
-  const dot = new THREE.Mesh(new THREE.SphereGeometry(0.25), new THREE.MeshBasicMaterial({color:0x7dd3fc}));
-  scene.add(mesh, wire, dot); loads.push({mesh, wire, dot, a, b, kw, on:true});
-}
-const el = renderer.domElement, ray = new THREE.Raycaster();
-el.onpointerdown = e => { down = {x:e.clientX, y:e.clientY, moved:false}; el.setPointerCapture(e.pointerId); };
-el.onpointermove = e => {
-  if (!down) return;
-  const dx = e.clientX - down.x, dy = e.clientY - down.y;
-  if (!down.moved && Math.hypot(dx, dy) < 5) return;
-  yaw -= dx * 0.008; pitch = Math.min(1.5, Math.max(0.2, pitch + dy * 0.008));
-  down = {x:e.clientX, y:e.clientY, moved:true};
-};
-el.onpointerup = e => {
-  if (down && !down.moved) {
-    const r = el.getBoundingClientRect();
-    ray.setFromCamera({x:(e.clientX - r.left) / r.width * 2 - 1, y:-(e.clientY - r.top) / r.height * 2 + 1}, camera);
-    const hit = ray.intersectObjects(loads.map(l => l.mesh))[0];
-    if (hit) {
-      const l = loads.find(x => x.mesh === hit.object); l.on = !l.on;
-      l.mesh.material.color.set(l.on ? 0x22c55e : 0x64748b); l.dot.visible = l.on;
-    } else { const f = ray.intersectObject(floor)[0]; if (f) addLoad(f.point, +$("kind").value); }
+  const canvas = $("stage3d"), wrap = canvas.parentElement;
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x0c0c10);
+  scene.fog = new THREE.FogExp2(0x0c0c10, 0.0085);
+  const camera = new THREE.PerspectiveCamera(44, 16 / 10, 0.2, 400);
+
+  const hemi = new THREE.HemisphereLight(0xd4d4d8, 0x18181b, 0.9);
+  scene.add(hemi);
+  const sun = new THREE.DirectionalLight(0xffffff, 1.25);
+  sun.position.set(22, 34, 20); sun.castShadow = true;
+  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.camera.left = -28; sun.shadow.camera.right = 28;
+  sun.shadow.camera.top = 28; sun.shadow.camera.bottom = -28;
+  scene.add(sun);
+
+  const SIZE = 40;
+  const floorMat = new THREE.MeshStandardMaterial({ color: 0x131318, roughness: 0.88, metalness: 0.15 });
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(SIZE, SIZE), floorMat);
+  floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
+  const grid = new THREE.GridHelper(SIZE, 20, 0x27272a, 0x1c1c21);
+  grid.position.y = 0.02; scene.add(grid);
+
+  // Main Distribution Panel
+  const PANEL_POS = new THREE.Vector3(-SIZE / 2 + 1.4, 0, -SIZE / 2 + 1.4);
+  const panelGroup = new THREE.Group();
+  panelGroup.position.copy(PANEL_POS);
+  const panelBody = new THREE.Mesh(
+    new THREE.BoxGeometry(1.4, 2.5, 1.4),
+    new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.35, metalness: 0.55 })
+  );
+  panelBody.position.y = 1.25; panelBody.castShadow = true; panelGroup.add(panelBody);
+  const panelLed = new THREE.Mesh(
+    new THREE.BoxGeometry(1.0, 0.16, 1.46),
+    new THREE.MeshBasicMaterial({ color: 0x5eead4 })
+  );
+  panelLed.position.y = 2.15; panelGroup.add(panelLed);
+  scene.add(panelGroup);
+
+  let wallMesh = null, wallPoints = [], wallCell = 0.4, wallHeight = 2.0, wallThreshold = 150;
+  let lastPlanImg = null, dark3d = true, buildStart = performance.now();
+  let loads = [], nextId = 1;
+  let yaw = 0.72, pitch = 0.86, dist = 54, drag = null;
+
+  function makeSamplePlanCanvas() {
+    const c = document.createElement("canvas");
+    c.width = 480; c.height = 480;
+    const g = c.getContext("2d");
+    g.fillStyle = "#ffffff"; g.fillRect(0, 0, 480, 480);
+    g.strokeStyle = "#111111"; g.lineWidth = 10;
+    g.strokeRect(24, 24, 432, 432);
+    // Interior rooms with doorways
+    g.beginPath();
+    g.moveTo(24, 200); g.lineTo(160, 200); g.moveTo(205, 200); g.lineTo(310, 200);
+    g.moveTo(310, 24); g.lineTo(310, 140); g.moveTo(310, 185); g.lineTo(310, 456);
+    g.moveTo(24, 320); g.lineTo(130, 320); g.moveTo(175, 320); g.lineTo(310, 320);
+    g.moveTo(310, 290); g.lineTo(370, 290); g.moveTo(415, 290); g.lineTo(456, 290);
+    g.stroke();
+    return c;
   }
-  down = null;
-};
-el.onwheel = e => { e.preventDefault(); dist = Math.min(120, Math.max(10, dist + e.deltaY * 0.05)); };
 
-let lastW = 0, lastH = 0;
-renderer.setAnimationLoop(t => {
-  const w = view.clientWidth, h = view.clientHeight;
-  if (w !== lastW || h !== lastH) {
-    lastW = w; lastH = h;
-    renderer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix();
+  function buildWallsFromSource(imgOrCanvas) {
+    lastPlanImg = imgOrCanvas;
+    const n = 100;
+    const sw = imgOrCanvas.width, sh = imgOrCanvas.height;
+    const k = n / Math.max(sw, sh);
+    const w = Math.max(1, Math.round(sw * k)), h = Math.max(1, Math.round(sh * k));
+    const c = document.createElement("canvas"); c.width = w; c.height = h;
+    const g = c.getContext("2d");
+    g.fillStyle = "#fff"; g.fillRect(0, 0, w, h); g.drawImage(imgOrCanvas, 0, 0, w, h);
+    const px = g.getImageData(0, 0, w, h).data;
+    wallCell = SIZE / n;
+    wallPoints = [];
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const i = 4 * (y * w + x);
+        const lum = (px[i] + px[i + 1] + px[i + 2]) / 3;
+        if (lum < wallThreshold) {
+          wallPoints.push([(x - w / 2) * wallCell, (y - h / 2) * wallCell]);
+        }
+      }
+    }
+    rebuildWallMesh();
+    $("wallCountBadge").textContent = `${wallPoints.length.toLocaleString("en-IN")} wall voxels`;
   }
-  camera.position.set(dist * Math.cos(pitch) * Math.sin(yaw), dist * Math.sin(pitch), dist * Math.cos(pitch) * Math.cos(yaw));
-  camera.lookAt(0, 0, 0);
-  loads.forEach(l => l.dot.position.lerpVectors(l.a, l.b, (t * 0.0005) % 1));
-  $("live").textContent = "Live load: " + loads.filter(l => l.on).reduce((s, l) => s + l.kw, 0).toFixed(1) + " kW";
-  renderer.render(scene, camera);
-});
 
-$("csv").onchange = async e => {
-  if (!e.target.files || !e.target.files[0]) return;
-  $("bills").value = await e.target.files[0].text();
-};
-$("go").onclick = async () => {
-  const bills = $("bills").value.split("\n").map(s => s.trim().split(","))
-    .filter(r => /^\d{4}-\d\d$/.test(r[0])).map(r => ({month:r[0], kwh:Number(r[1])}));
-  $("bars").innerHTML = "";
-  try {
-    const res = await fetch("/api/forecast", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({bills, month:$("month").value})});
-    if (!res.ok) throw new Error(await res.text());
-    const d = await res.json(), max = Math.max(...d.daily.map(x => x.kwh));
-    $("out").textContent = `Estimate for ${d.month}: ${d.total_kwh} kWh, about ${d.average_day_kwh} kWh a day. Average monthly error on sample test buildings: ${d.test.model_mape_pct}% (repeating last month: ${d.test.baseline_mape_pct}%).`;
-    d.daily.forEach(x => { const b = document.createElement("div"); b.style.height = 100 * x.kwh / max + "%"; b.title = `${x.date}: ${x.kwh} kWh`; $("bars").appendChild(b); });
-  } catch (err) { $("out").textContent = err.message; }
-};
-</script></body></html>
+  function rebuildWallMesh() {
+    if (wallMesh) { scene.remove(wallMesh); wallMesh.geometry.dispose(); wallMesh.material.dispose(); wallMesh = null; }
+    if (!wallPoints.length) return;
+    const geo = new THREE.BoxGeometry(wallCell * 1.02, wallHeight, wallCell * 1.02);
+    const mat = new THREE.MeshStandardMaterial({
+      color: dark3d ? 0x3f3f46 : 0xcbd5e1, roughness: 0.72, metalness: 0.25,
+    });
+    wallMesh = new THREE.InstancedMesh(geo, mat, wallPoints.length);
+    wallMesh.castShadow = true; wallMesh.receiveShadow = true;
+    const m = new THREE.Matrix4();
+    wallPoints.forEach((p, i) => {
+      m.makeTranslation(p[0], wallHeight / 2, p[1]);
+      wallMesh.setMatrixAt(i, m);
+    });
+    wallMesh.instanceMatrix.needsUpdate = true;
+    scene.add(wallMesh);
+    buildStart = performance.now();
+  }
+
+  function makeWireCurve(target) {
+    const yb = 0.45;
+    const a = new THREE.Vector3(PANEL_POS.x, yb, PANEL_POS.z);
+    const mid = new THREE.Vector3(target.x, yb, PANEL_POS.z);
+    const b = new THREE.Vector3(target.x, yb, target.z);
+    const path = new THREE.CurvePath();
+    path.add(new THREE.LineCurve3(a, mid));
+    path.add(new THREE.LineCurve3(mid, b));
+    return path;
+  }
+
+  function addLoad(point, typeKey) {
+    const spec = TYPES[typeKey] || TYPES.ac;
+    const mat = new THREE.MeshStandardMaterial({
+      color: spec.color, roughness: 0.3, metalness: 0.5,
+      emissive: spec.color, emissiveIntensity: 0.22,
+    });
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(spec.w, spec.h, spec.w), mat);
+    mesh.position.set(point.x, spec.h / 2, point.z);
+    mesh.castShadow = true; mesh.receiveShadow = true;
+    mesh.userData.loadId = nextId;
+
+    const curve = makeWireCurve(mesh.position);
+    const wire = new THREE.Mesh(
+      new THREE.TubeGeometry(curve, 16, 0.08, 6, false),
+      new THREE.MeshBasicMaterial({ color: spec.solar ? 0x10b981 : 0x22d3ee, transparent: true, opacity: 0.55 })
+    );
+    const dot = new THREE.Mesh(
+      new THREE.SphereGeometry(0.18, 10, 10),
+      new THREE.MeshBasicMaterial({ color: spec.solar ? 0x34d399 : 0xfbbf24 })
+    );
+    scene.add(mesh, wire, dot);
+    loads.push({ id: nextId++, type: typeKey, label: spec.label, kw: spec.kw, solar: spec.solar, color: spec.color, mesh, wire, dot, curve, on: true });
+    updateLoadStats();
+  }
+
+  function toggleLoad(id) {
+    const l = loads.find((x) => x.id === id);
+    if (!l) return;
+    l.on = !l.on;
+    l.mesh.material.color.setHex(l.on ? l.color : 0x3f3f46);
+    l.mesh.material.emissiveIntensity = l.on ? 0.22 : 0;
+    l.dot.visible = l.on;
+    l.wire.material.opacity = l.on ? 0.55 : 0.14;
+    updateLoadStats();
+  }
+
+  function removeLastLoad() {
+    const l = loads.pop();
+    if (!l) return;
+    scene.remove(l.mesh, l.wire, l.dot);
+    updateLoadStats();
+  }
+
+  function clearLoads() {
+    while (loads.length) removeLastLoad();
+  }
+
+  function updateLoadStats() {
+    const hrs = Number($("slHours").value);
+    const gross = loads.filter((l) => l.on && !l.solar).reduce((s, l) => s + l.kw, 0);
+    const sol = loads.filter((l) => l.on && l.solar).reduce((s, l) => s + l.kw, 0);
+    const net = Math.max(0, gross - sol);
+    const bill = net * hrs * 30 * Number($("fcRate").value || 8);
+    $("kGross").textContent = fmt1(gross) + " kW";
+    $("kSolar").textContent = fmt1(sol) + " kWp";
+    $("kNet").textContent = fmt1(net) + " kW";
+    $("kBill").textContent = "₹ " + fmt0(bill);
+    $("netBadge").textContent = fmt1(net) + " kW net";
+    $("kCount").textContent = String(loads.length);
+
+    const list = $("loadList");
+    if (!loads.length) {
+      list.innerHTML = '<p class="muted" style="padding:8px 0">No loads placed yet.</p>';
+      return;
+    }
+    list.innerHTML = "";
+    loads.forEach((l) => {
+      const div = document.createElement("div");
+      div.className = "load-item" + (l.on ? "" : " off");
+      const hex = "#" + l.color.toString(16).padStart(6, "0");
+      div.innerHTML = `<span><i class="load-dot" style="background:${hex}"></i>${l.label} #${l.id} (${l.kw} ${l.solar ? "kWp" : "kW"})</span>`;
+      const btn = document.createElement("button");
+      btn.className = "chip";
+      btn.textContent = l.on ? "ON" : "OFF";
+      btn.onclick = () => toggleLoad(l.id);
+      div.appendChild(btn);
+      list.appendChild(div);
+    });
+  }
+
+  function autoPopulate() {
+    clearLoads();
+    const spots = [
+      [-10, -10, "lights"], [-4, -10, "ac"], [10, -10, "pc"],
+      [-10, 4, "ac"], [-2, 4, "pc"], [10, 4, "motor"],
+      [-10, 12, "lights"], [10, -2, "solar"], [2, -12, "solar"],
+    ];
+    spots.forEach(([x, z, type]) => addLoad(new THREE.Vector3(x, 0, z), type));
+  }
+
+  // Raycasting & Orbit
+  const ray = new THREE.Raycaster();
+  canvas.addEventListener("pointerdown", (e) => {
+    drag = { x: e.clientX, y: e.clientY, moved: false };
+    canvas.classList.add("dragging"); canvas.setPointerCapture(e.pointerId);
+  });
+  canvas.addEventListener("pointermove", (e) => {
+    if (!drag) return;
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if (!drag.moved && Math.hypot(dx, dy) < 4) return;
+    yaw -= dx * 0.008;
+    pitch = Math.max(0.18, Math.min(1.48, pitch + dy * 0.008));
+    drag = { x: e.clientX, y: e.clientY, moved: true };
+  });
+  canvas.addEventListener("pointerup", (e) => {
+    canvas.classList.remove("dragging");
+    if (drag && !drag.moved) {
+      const r = canvas.getBoundingClientRect();
+      const pt = { x: ((e.clientX - r.left) / r.width) * 2 - 1, y: -((e.clientY - r.top) / r.height) * 2 + 1 };
+      ray.setFromCamera(pt, camera);
+      const hitLoad = ray.intersectObjects(loads.map((l) => l.mesh), false)[0];
+      if (hitLoad) toggleLoad(hitLoad.object.userData.loadId);
+      else {
+        const hitFloor = ray.intersectObject(floor, false)[0];
+        if (hitFloor) addLoad(hitFloor.point, $("loadKind").value);
+      }
+    }
+    drag = null;
+  });
+  canvas.addEventListener("wheel", (e) => {
+    e.preventDefault();
+    dist = Math.max(12, Math.min(115, dist + e.deltaY * 0.04));
+  }, { passive: false });
+
+  // Toolbar bindings
+  $("planInput").onchange = (e) => {
+    if (!e.target.files || !e.target.files[0]) return;
+    const url = URL.createObjectURL(e.target.files[0]);
+    const img = new Image();
+    img.onload = () => { buildWallsFromSource(img); URL.revokeObjectURL(url); };
+    img.src = url;
+  };
+  $("btnSampleGrid").onclick = () => buildWallsFromSource(makeSamplePlanCanvas());
+  $("btnAutoPop").onclick = autoPopulate;
+  $("btnUndo").onclick = removeLastLoad;
+  $("btnClearLoads").onclick = clearLoads;
+  $("camIso").onclick = () => { yaw = 0.72; pitch = 0.86; dist = 54; };
+  $("camTop").onclick = () => { yaw = 0; pitch = 1.48; dist = 52; };
+  $("camReset").onclick = () => { yaw = 0.72; pitch = 0.86; dist = 54; buildStart = performance.now(); };
+  $("slThresh").oninput = (e) => {
+    wallThreshold = Number(e.target.value); $("vThresh").textContent = wallThreshold;
+    if (lastPlanImg) buildWallsFromSource(lastPlanImg);
+  };
+  $("slHeight").oninput = (e) => {
+    wallHeight = Number(e.target.value); $("vHeight").textContent = wallHeight.toFixed(1) + " m";
+    rebuildWallMesh();
+  };
+  $("slHours").oninput = (e) => { $("vHours").textContent = e.target.value + " h"; updateLoadStats(); };
+  $("btnTheme").onclick = () => {
+    dark3d = !dark3d;
+    $("btnTheme").textContent = dark3d ? "Light 3D" : "Dark 3D";
+    scene.background.setHex(dark3d ? 0x0c0c10 : 0xf4f4f5);
+    scene.fog.color.setHex(dark3d ? 0x0c0c10 : 0xf4f4f5);
+    floorMat.color.setHex(dark3d ? 0x131318 : 0xffffff);
+    if (wallMesh) wallMesh.material.color.setHex(dark3d ? 0x3f3f46 : 0xcbd5e1);
+  };
+
+  // Init sample grid so 3D looks awesome immediately!
+  buildWallsFromSource(makeSamplePlanCanvas());
+  autoPopulate();
+
+  let lastW = 0, lastH = 0;
+  renderer.setAnimationLoop((t) => {
+    const w = wrap.clientWidth, h = wrap.clientHeight;
+    if (w > 0 && h > 0 && (w !== lastW || h !== lastH)) {
+      lastW = w; lastH = h;
+      renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
+    }
+    if (wallMesh) {
+      const bp = Math.min(1, (t - buildStart) / 900);
+      wallMesh.scale.y = Math.max(0.01, 1 - Math.pow(1 - bp, 3));
+    }
+    camera.position.set(
+      dist * Math.cos(pitch) * Math.sin(yaw),
+      dist * Math.sin(pitch),
+      dist * Math.cos(pitch) * Math.cos(yaw)
+    );
+    camera.lookAt(0, 0, 0);
+    loads.forEach((l) => {
+      if (!l.on) return;
+      const u = (t * 0.00045) % 1;
+      l.dot.position.copy(l.curve.getPointAt(l.solar ? 1 - u : u));
+    });
+    renderer.render(scene, camera);
+  });
+
+  // ================= URBANPULSE ML FORECAST =================
+  let lastForecast = null;
+  const SAMPLE_BILLS = [
+    "2026-07,15400", "2026-08,15100", "2026-09,14800",
+    "2026-10,14200", "2026-11,12600", "2026-12,11900",
+  ].join("\n");
+  $("billsBox").value = SAMPLE_BILLS;
+
+  function parseBillsText(txt) {
+    const lines = txt.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    const out = [];
+    for (const line of lines) {
+      const cols = line.split(",").map((c) => c.trim());
+      if (/^20\d\d-(0[1-9]|1[0-2])$/.test(cols[0])) {
+        const kwh = Number(cols[1]);
+        if (kwh > 0) out.push({ month: cols[0], kwh });
+      }
+    }
+    return out;
+  }
+
+  $("csvInput").onchange = async (e) => {
+    if (!e.target.files || !e.target.files[0]) return;
+    $("billsBox").value = await e.target.files[0].text();
+  };
+  $("btnSampleBills").onclick = () => { $("billsBox").value = SAMPLE_BILLS; };
+  $("fcRate").oninput = () => {
+    $("vRate").textContent = "₹ " + Number($("fcRate").value || 0).toFixed(1);
+    updateLoadStats();
+  };
+
+  function drawDailyChart(daily) {
+    const c = $("fcCanvas");
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const w = Math.max(280, c.parentElement.clientWidth - 4);
+    const h = 220;
+    c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); c.style.height = h + "px";
+    const ctx = c.getContext("2d");
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+
+    const pad = { l: 44, r: 12, t: 16, b: 26 };
+    const pw = w - pad.l - pad.r, ph = h - pad.t - pad.b;
+    const maxV = Math.max(1, ...daily.map((d) => d.kwh)) * 1.15;
+
+    ctx.strokeStyle = "#1f1f24"; ctx.font = "10px ui-monospace, monospace"; ctx.fillStyle = "#71717a";
+    for (let i = 0; i <= 4; i++) {
+      const y = pad.t + ph - (ph * i) / 4;
+      ctx.beginPath(); ctx.moveTo(pad.l, y); ctx.lineTo(w - pad.r, y); ctx.stroke();
+      ctx.textAlign = "right"; ctx.fillText(fmt0((maxV * i) / 4), pad.l - 6, y + 3);
+    }
+
+    const step = pw / daily.length, bw = Math.max(4, step * 0.7);
+    const hits = [];
+    daily.forEach((d, i) => {
+      const x = pad.l + i * step + (step - bw) / 2;
+      const bh = (d.kwh / maxV) * ph;
+      ctx.fillStyle = d.is_weekend ? "#818cf8" : "#22d3ee";
+      ctx.beginPath(); ctx.roundRect(x, pad.t + ph - bh, bw, bh, [2, 2, 0, 0]); ctx.fill();
+      if (i === 0 || (i + 1) % 5 === 0 || i === daily.length - 1) {
+        ctx.fillStyle = "#71717a"; ctx.textAlign = "center";
+        ctx.fillText(d.date.slice(-2), pad.l + i * step + step / 2, h - 8);
+      }
+      hits.push({
+        x0: pad.l + i * step, x1: pad.l + (i + 1) * step, y0: pad.t, y1: pad.t + ph,
+        html: `<strong>${d.date} (${d.weekday})</strong><br>${fmt1(d.kwh)} kWh · ₹ ${fmt0(d.cost_inr)}`,
+      });
+    });
+    c.onmousemove = (e) => {
+      const r = c.getBoundingClientRect();
+      const mx = e.clientX - r.left, my = e.clientY - r.top;
+      const hit = hits.find((g) => mx >= g.x0 && mx <= g.x1 && my >= g.y0 && my <= g.y1);
+      if (hit) showTip(e, hit.html); else hideTip();
+    };
+    c.onmouseleave = hideTip;
+  }
+
+  async function runForecast() {
+    $("mlError").textContent = "";
+    const bills = parseBillsText($("billsBox").value);
+    const month = $("fcMonth").value;
+    const rate = Number($("fcRate").value || 8);
+    if (!bills.length) { $("mlError").textContent = "Add at least one bill formatted as YYYY-MM,kWh"; return; }
+    try {
+      const res = await fetch("/api/forecast", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ bills, month, rate_per_kwh: rate }),
+      });
+      if (!res.ok) throw new Error((await res.text()) || "Forecast request failed");
+      const d = await res.json();
+      lastForecast = d;
+
+      $("mlAlgo").textContent = `${d.algorithm} · Trained on ${d.trained_on.length} BDG2 buildings`;
+      $("mlTestBadge").textContent = `Test MAPE ${d.test.model_mape_pct}% vs naive ${d.test.baseline_mape_pct}%`;
+      $("mTotal").textContent = fmt0(d.total_kwh) + " kWh";
+      $("mDays").textContent = `${d.days_in_month} days · from ${d.input_months} bill(s)`;
+      $("mAvgDay").textContent = fmt1(d.average_day_kwh) + " kWh";
+      $("mWkSplit").textContent = `Wkday ${fmt0(d.weekday_avg_kwh)} · Wkend ${fmt0(d.weekend_avg_kwh)}`;
+      $("mBill").textContent = "₹ " + fmt0(d.estimated_bill_inr);
+      $("mCo2").textContent = fmt0(d.estimated_co2_kg) + " kg";
+      $("mPeakLow").textContent = `Peak ${d.peak_day.date.slice(-2)}: ${fmt0(d.peak_day.kwh)} · Low ${d.lowest_day.date.slice(-2)}: ${fmt0(d.lowest_day.kwh)}`;
+      $("mlTrainedOn").textContent = `UrbanPulse trained on: ${d.trained_on.join(", ")}. Unseen test buildings: ${d.test.test_buildings.join(", ")} (${d.test.samples} monthly evaluations).`;
+
+      drawDailyChart(d.daily);
+      $("tblDaily").innerHTML =
+        "<thead><tr><th>Date</th><th>Day</th><th>Type</th><th>Est. kWh</th><th>Est. Cost (₹)</th></tr></thead><tbody>" +
+        d.daily.map((r) => `<tr><td class="num">${r.date}</td><td>${r.weekday}</td><td>${r.is_weekend ? "Weekend" : "Weekday"}</td><td class="num">${fmt1(r.kwh)}</td><td class="num">₹ ${fmt0(r.cost_inr)}</td></tr>`).join("") +
+        "</tbody>";
+      $("btnDlForecast").disabled = false;
+    } catch (err) {
+      $("mlError").textContent = err.message;
+    }
+  }
+
+  $("btnDlForecast").onclick = () => {
+    if (!lastForecast) return;
+    const rows = ["date,weekday,is_weekend,kwh,cost_inr", ...lastForecast.daily.map((r) => `${r.date},${r.weekday},${r.is_weekend},${r.kwh},${r.cost_inr}`)];
+    const blob = new Blob([rows.join("\n")], { type: "text/csv" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob); a.download = `urbanpulse_${lastForecast.month}.csv`; a.click();
+    URL.revokeObjectURL(a.href);
+  };
+
+  $("btnRunMl").onclick = runForecast;
+  runForecast();
+})();
+</script>
+</body>
+</html>

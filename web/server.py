@@ -16,6 +16,8 @@ import pandas as pd  # noqa: E402
 import pvlib  # noqa: E402
 from starlette.applications import Starlette  # noqa: E402
 from starlette.exceptions import HTTPException  # noqa: E402
+from starlette.middleware import Middleware  # noqa: E402
+from starlette.middleware.gzip import GZipMiddleware  # noqa: E402
 from starlette.requests import Request  # noqa: E402
 from starlette.responses import FileResponse, JSONResponse, Response  # noqa: E402
 from starlette.routing import Mount, Route  # noqa: E402
@@ -38,6 +40,15 @@ if not LAYOUT_PATH.is_file():
 
 _BENCH_CACHE: dict[tuple[str, str, int], dict] = {}
 _WEATHER_CACHE: dict[tuple[float, float], pd.DataFrame] = {}
+_BUILDING_CACHE: dict[str, dict] = {}
+_SOURCE_CACHE: dict[str, BDG2Source] = {}
+_OVERVIEW_CACHE: dict | None = None
+
+
+def _get_source_cached(bid: str) -> BDG2Source:
+    if bid not in _SOURCE_CACHE:
+        _SOURCE_CACHE[bid] = BDG2Source(building_id=bid)
+    return _SOURCE_CACHE[bid]
 
 
 def _get_weather_offline(lat: float, lon: float) -> pd.DataFrame:
@@ -316,12 +327,18 @@ async def api_forecast(request: Request) -> JSONResponse:
         body = await request.json()
         bills = {str(r["month"]): float(r["kwh"]) for r in body["bills"]}
         month = str(body["month"])
-        ok = 0 < len(bills) <= 60 and all(0 < v < 1e9 for v in bills.values())
+        rate = float(body.get("rate_per_kwh", forecast.DEFAULT_RATE_PER_KWH))
+        ok = (
+            0 < len(bills) <= 60
+            and all(0 < v < 1e9 for v in bills.values())
+            and 0 <= rate <= 1000
+        )
         if not ok or not all(re.fullmatch(r"20\d\d-(0[1-9]|1[0-2])", m) for m in [month, *bills]):
             raise ValueError
     except (ValueError, KeyError, TypeError):
         raise HTTPException(400, "Send months as YYYY-MM with kWh above zero") from None
-    return JSONResponse({**forecast.forecast(bills, month), "test": forecast.evaluate()})
+    result = forecast.forecast(bills, month, rate_per_kwh=rate)
+    return JSONResponse({**result, "test": forecast.evaluate()})
 
 
 async def studio(request: Request) -> Response:
@@ -333,18 +350,23 @@ async def index(request: Request) -> Response:
 
 
 async def three_js(request: Request) -> Response:
-    return FileResponse(THREE_JS_PATH, media_type="application/javascript")
+    return FileResponse(
+        THREE_JS_PATH,
+        media_type="application/javascript",
+        headers={"Cache-Control": "public, max-age=86400"},
+    )
 
 
 async def api_overview(request: Request) -> JSONResponse:
-    meta_train = load_metadata(split="train").to_dict(orient="records")
-    meta_test = load_metadata(split="test").to_dict(orient="records")
-    G = load_building(LAYOUT_PATH)
-    rollup = rollup_loads(G)
-    topology = build_diagram_data(G, rollup)
-    bench = _serialize_benchmark("ac_vs_rest", "spatial", 8)
-    return JSONResponse(
-        {
+    global _OVERVIEW_CACHE
+    if _OVERVIEW_CACHE is None:
+        meta_train = load_metadata(split="train").to_dict(orient="records")
+        meta_test = load_metadata(split="test").to_dict(orient="records")
+        G = load_building(LAYOUT_PATH)
+        rollup = rollup_loads(G)
+        topology = build_diagram_data(G, rollup)
+        bench = _serialize_benchmark("ac_vs_rest", "spatial", 8)
+        _OVERVIEW_CACHE = {
             "train_meta": meta_train,
             "test_meta": meta_test,
             "all_buildings": list_buildings(),
@@ -354,7 +376,7 @@ async def api_overview(request: Request) -> JSONResponse:
             "generalization": bench["generalization"],
             "learned_scales": bench["learned_scales"],
         }
-    )
+    return JSONResponse(_OVERVIEW_CACHE)
 
 
 async def api_benchmark(request: Request) -> JSONResponse:
@@ -370,7 +392,10 @@ async def api_building(request: Request) -> JSONResponse:
     all_ids = list_buildings()
     if not bid or bid not in all_ids:
         bid = all_ids[0]
-    src = BDG2Source(building_id=bid)
+    if bid in _BUILDING_CACHE:
+        return JSONResponse(_BUILDING_CACHE[bid])
+
+    src = _get_source_cached(bid)
     bills = src.get_bills()
     hourly = src.get_hourly_load()
     cal = src.calibrate_model(mode="ac_vs_rest")
@@ -386,25 +411,25 @@ async def api_building(request: Request) -> JSONResponse:
     ldc = [{"hour": int(i), "kw": round(float(sorted_kw[i]), 2)} for i in idx]
     hourly_24 = [round(float(v), 2) for v in hdf.groupby("hour")["kwh"].mean().reindex(range(24))]
 
-    return JSONResponse(
-        {
-            "building_id": bid,
-            "split": src.split,
-            "metadata": src.metadata,
-            "months": bills["month"].tolist(),
-            "kwh_import": [round(float(v), 1) for v in bills["kwh_import"].tolist()],
-            "total_bill": [round(float(v), 1) for v in bills["total_bill"].tolist()],
-            "measured": [round(float(v), 1) for v in cal.measured_monthly.values],
-            "simulated": [round(float(v), 1) for v in cal.simulated_monthly.values],
-            "nmbe": round(float(cal.nmbe), 2),
-            "cv_rmse": round(float(cal.cv_rmse), 2),
-            "passes_ashrae": bool(cal.passes_ashrae_monthly),
-            "scale_factors": {k: round(float(v), 3) for k, v in cal.scale_factors.items()},
-            "heatmap": heatmap,
-            "ldc": ldc,
-            "hourly_24": hourly_24,
-        }
-    )
+    payload = {
+        "building_id": bid,
+        "split": src.split,
+        "metadata": src.metadata,
+        "months": bills["month"].tolist(),
+        "kwh_import": [round(float(v), 1) for v in bills["kwh_import"].tolist()],
+        "total_bill": [round(float(v), 1) for v in bills["total_bill"].tolist()],
+        "measured": [round(float(v), 1) for v in cal.measured_monthly.values],
+        "simulated": [round(float(v), 1) for v in cal.simulated_monthly.values],
+        "nmbe": round(float(cal.nmbe), 2),
+        "cv_rmse": round(float(cal.cv_rmse), 2),
+        "passes_ashrae": bool(cal.passes_ashrae_monthly),
+        "scale_factors": {k: round(float(v), 3) for k, v in cal.scale_factors.items()},
+        "heatmap": heatmap,
+        "ldc": ldc,
+        "hourly_24": hourly_24,
+    }
+    _BUILDING_CACHE[bid] = payload
+    return JSONResponse(payload)
 
 
 async def api_scenarios(request: Request) -> JSONResponse:
@@ -420,14 +445,19 @@ async def api_scenarios(request: Request) -> JSONResponse:
     escalation_pct = _number(qp, "escalation_pct", 4.0, -50, 50)
     discount_pct = _number(qp, "discount_pct", 8.0, 0, 100)
 
-    src = BDG2Source(building_id=bid)
+    src = _get_source_cached(bid)
     bills = src.get_bills()
     building = src.get_building()
     tariff = src.get_tariff()
     loc = building.building.location
-    weather = _get_weather_offline(loc.lat, loc.lon)
-
+    has_gen = bills["solar_generation_kwh"].sum() > 0
     solar_cfg = building.solar
+    weather = (
+        _get_weather_offline(loc.lat, loc.lon)
+        if solar_cfg is not None and (has_gen or extra_kwp > 0)
+        else None
+    )
+
     ex_h = (
         solar_hourly(
             solar_cfg.capacity_kwp,
@@ -437,37 +467,43 @@ async def api_scenarios(request: Request) -> JSONResponse:
             solar_cfg.azimuth_deg,
             weather=weather,
         )
-        if solar_cfg is not None
+        if solar_cfg is not None and has_gen
         else None
     )
     add_h = (
         solar_hourly(
-            max(0.5, extra_kwp),
+            extra_kwp,
             loc.lat,
             loc.lon,
             solar_cfg.tilt_deg,
             solar_cfg.azimuth_deg,
             weather=weather,
         )
-        if solar_cfg is not None
+        if solar_cfg is not None and extra_kwp > 0
         else None
     )
 
     results = [
         *(
             [scenarios.apply_existing_solar(bills, building, tariff, hourly=ex_h)]
-            if bills["solar_generation_kwh"].sum() > 0
+            if has_gen and solar_cfg is not None
             else []
         ),
         scenarios.apply_self_consumption(bills, building, tariff),
         scenarios.apply_load_shift(bills, building, tariff, shift_kwh_per_month=shift_kwh),
-        scenarios.apply_solar_expansion(
-            bills,
-            building,
-            tariff,
-            extra_kwp=extra_kwp,
-            cost_per_kwp=45000.0,
-            hourly=add_h,
+        *(
+            [
+                scenarios.apply_solar_expansion(
+                    bills,
+                    building,
+                    tariff,
+                    extra_kwp=extra_kwp,
+                    cost_per_kwp=45000.0,
+                    hourly=add_h,
+                )
+            ]
+            if extra_kwp > 0 and solar_cfg is not None
+            else []
         ),
         scenarios.apply_pf_correction(
             bills,
@@ -476,12 +512,18 @@ async def api_scenarios(request: Request) -> JSONResponse:
             target_pf=target_pf,
             cost_per_kvar=1200.0,
         ),
-        scenarios.apply_demand_reduction(
-            bills,
-            building,
-            tariff,
-            percent=demand_pct,
-            cost=50000.0,
+        *(
+            [
+                scenarios.apply_demand_reduction(
+                    bills,
+                    building,
+                    tariff,
+                    percent=demand_pct,
+                    cost=50000.0,
+                )
+            ]
+            if demand_pct > 0
+            else []
         ),
     ]
 
@@ -502,9 +544,9 @@ async def api_scenarios(request: Request) -> JSONResponse:
         )
 
     # 10-year cumulative discounted net cashflow for the solar expansion measure
-    sol = next(r for r in results if r.name == "solar_expansion")
-    capex = float(sol.cost or 0.0)
-    base_sav = float(sol.annual_saving)
+    sol = next((r for r in results if r.name == "solar_expansion"), None)
+    capex = float(sol.cost or 0.0) if sol is not None else 0.0
+    base_sav = float(sol.annual_saving) if sol is not None else 0.0
     esc = escalation_pct / 100.0
     disc = discount_pct / 100.0
     cashflow = []
@@ -568,7 +610,15 @@ async def download_split(request: Request) -> Response:
 
 
 async def api_health(request: Request) -> Response:
-    return Response(json.dumps({"ok": True}), media_type="application/json")
+    payload = {
+        "ok": True,
+        "buildings": len(list_buildings()),
+        "splits": {
+            "train": len(list_buildings(split="train")),
+            "test": len(list_buildings(split="test")),
+        },
+    }
+    return Response(json.dumps(payload), media_type="application/json")
 
 
 routes = [
@@ -585,4 +635,8 @@ routes = [
     Route("/api/forecast", api_forecast, methods=["POST"]),
 ]
 
-app = Starlette(debug=False, routes=routes)
+app = Starlette(
+    debug=False,
+    routes=routes,
+    middleware=[Middleware(GZipMiddleware, minimum_size=500)],
+)

@@ -20,3 +20,20 @@ def test_no_existing_solar_saving_without_generation():
 @pytest.mark.parametrize("query", ["extra_kwp=abc", "target_pf=2", "extra_kwp=nan"])
 def test_bad_input_is_rejected(query):
     assert TestClient(app).get(f"/api/scenarios?{query}").status_code == 400
+
+
+def test_zero_expansion_and_demand_reduction_do_not_crash():
+    res = TestClient(app).get("/api/scenarios?extra_kwp=0&demand_pct=0")
+    assert res.status_code == 200
+    names = [s["name"] for s in res.json()["scenarios"]]
+    assert "solar_expansion" not in names
+    assert "demand_reduction" not in names
+
+
+def test_health_endpoint_reports_splits():
+    res = TestClient(app).get("/api/health")
+    assert res.status_code == 200
+    data = res.json()
+    assert data["ok"] is True
+    assert data["splits"]["train"] == 5
+    assert data["splits"]["test"] == 3
