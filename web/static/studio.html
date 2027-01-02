@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>UrbanSynq Studio</title>
+<style>
+body{margin:0;padding:16px;font:14px system-ui,sans-serif;background:#0f172a;color:#e2e8f0}
+a{color:#7dd3fc}section{background:#1e293b;border-radius:10px;padding:14px;margin-top:14px}
+input,button,textarea,select{font:inherit;margin:4px;padding:5px;border-radius:6px}
+#view{height:460px;touch-action:none}#bars{display:flex;align-items:flex-end;height:140px;gap:2px}
+#bars div{flex:1;background:#38bdf8}
+</style></head><body>
+<a href="/">← Dashboard</a><h1>Studio</h1>
+<section><h2>2D layout to 3D simulation</h2>
+<p>Upload a plan with dark walls on a light background. Click the floor to add a load; click a load to switch it on or off. Drag to rotate, scroll to zoom. Symbols in the drawing are not recognised automatically.</p>
+<input type="file" id="plan" accept="image/*">
+<select id="kind"><option value="0.1">Lights 0.1 kW</option><option value="1.5">AC 1.5 kW</option><option value="0.3">Computers 0.3 kW</option><option value="3">Motor 3 kW</option></select>
+<b id="live"></b><div id="view"></div></section>
+<section><h2>UrbanPulse forecast</h2>
+<p>Upload a CSV or type one bill per line as <code>YYYY-MM,kWh</code>.</p>
+<input type="file" id="csv" accept=".csv,.txt"><br>
+<textarea id="bills" rows="5" cols="30" placeholder="2026-11,12400&#10;2026-12,11850"></textarea><br>
+Forecast month <input type="month" id="month" value="2027-01"><button id="go">Forecast</button>
+<p id="out"></p><div id="bars"></div></section>
+<script src="/vendor/three.min.js"></script>
+<script>
+const $ = id => document.getElementById(id), view = $("view");
+const renderer = new THREE.WebGLRenderer({antialias:true}); view.appendChild(renderer.domElement);
+const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(45, 1, 0.1, 500);
+scene.add(new THREE.HemisphereLight(0xffffff, 0x334155, 1.1));
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(40, 40), new THREE.MeshLambertMaterial({color:0x475569}));
+floor.rotation.x = -Math.PI / 2; scene.add(floor);
+const panel = new THREE.Mesh(new THREE.BoxGeometry(1.5, 2, 1.5), new THREE.MeshLambertMaterial({color:0xfacc15}));
+panel.position.set(-19, 1, -19); scene.add(panel);
+let walls, loads = [], yaw = 0.6, pitch = 0.9, dist = 55, down = null;
+
+$("plan").onchange = e => {
+  if (!e.target.files || !e.target.files[0]) return;
+  const img = new Image();
+  img.onload = () => {
+    const n = 120, k = n / Math.max(img.width, img.height), w = Math.round(img.width * k) || 1, h = Math.round(img.height * k) || 1;
+    const c = document.createElement("canvas"); c.width = w; c.height = h;
+    const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, w, h); g.drawImage(img, 0, 0, w, h);
+    const px = g.getImageData(0, 0, w, h).data, cell = 40 / n, dark = [];
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const i = 4 * (y * w + x);
+      if (px[i] + px[i+1] + px[i+2] < 360) dark.push([(x - w / 2) * cell, (y - h / 2) * cell]);
+    }
+    if (walls) scene.remove(walls);
+    loads.forEach(l => scene.remove(l.mesh, l.wire, l.dot)); loads = [];
+    walls = new THREE.InstancedMesh(new THREE.BoxGeometry(cell, 1.6, cell), new THREE.MeshLambertMaterial({color:0xcbd5e1}), dark.length);
+    const m = new THREE.Matrix4();
+    dark.forEach((p, i) => walls.setMatrixAt(i, m.makeTranslation(p[0], 0.8, p[1])));
+    scene.add(walls); URL.revokeObjectURL(img.src);
+  };
+  img.src = URL.createObjectURL(e.target.files[0]);
+};
+
+function addLoad(p, kw) {
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshLambertMaterial({color:0x22c55e}));
+  mesh.position.set(p.x, 2.2, p.z);
+  const a = new THREE.Vector3(-19, 2.5, -19), b = mesh.position.clone();
+  const wire = new THREE.Line(new THREE.BufferGeometry().setFromPoints([a, b]), new THREE.LineBasicMaterial({color:0x38bdf8}));
+  const dot = new THREE.Mesh(new THREE.SphereGeometry(0.25), new THREE.MeshBasicMaterial({color:0x7dd3fc}));
+  scene.add(mesh, wire, dot); loads.push({mesh, wire, dot, a, b, kw, on:true});
+}
+const el = renderer.domElement, ray = new THREE.Raycaster();
+el.onpointerdown = e => { down = {x:e.clientX, y:e.clientY, moved:false}; el.setPointerCapture(e.pointerId); };
+el.onpointermove = e => {
+  if (!down) return;
+  const dx = e.clientX - down.x, dy = e.clientY - down.y;
+  if (!down.moved && Math.hypot(dx, dy) < 5) return;
+  yaw -= dx * 0.008; pitch = Math.min(1.5, Math.max(0.2, pitch + dy * 0.008));
+  down = {x:e.clientX, y:e.clientY, moved:true};
+};
+el.onpointerup = e => {
+  if (down && !down.moved) {
+    const r = el.getBoundingClientRect();
+    ray.setFromCamera({x:(e.clientX - r.left) / r.width * 2 - 1, y:-(e.clientY - r.top) / r.height * 2 + 1}, camera);
+    const hit = ray.intersectObjects(loads.map(l => l.mesh))[0];
+    if (hit) {
+      const l = loads.find(x => x.mesh === hit.object); l.on = !l.on;
+      l.mesh.material.color.set(l.on ? 0x22c55e : 0x64748b); l.dot.visible = l.on;
+    } else { const f = ray.intersectObject(floor)[0]; if (f) addLoad(f.point, +$("kind").value); }
+  }
+  down = null;
+};
+el.onwheel = e => { e.preventDefault(); dist = Math.min(120, Math.max(10, dist + e.deltaY * 0.05)); };
+
+let lastW = 0, lastH = 0;
+renderer.setAnimationLoop(t => {
+  const w = view.clientWidth, h = view.clientHeight;
+  if (w !== lastW || h !== lastH) {
+    lastW = w; lastH = h;
+    renderer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix();
+  }
+  camera.position.set(dist * Math.cos(pitch) * Math.sin(yaw), dist * Math.sin(pitch), dist * Math.cos(pitch) * Math.cos(yaw));
+  camera.lookAt(0, 0, 0);
+  loads.forEach(l => l.dot.position.lerpVectors(l.a, l.b, (t * 0.0005) % 1));
+  $("live").textContent = "Live load: " + loads.filter(l => l.on).reduce((s, l) => s + l.kw, 0).toFixed(1) + " kW";
+  renderer.render(scene, camera);
+});
+
+$("csv").onchange = async e => {
+  if (!e.target.files || !e.target.files[0]) return;
+  $("bills").value = await e.target.files[0].text();
+};
+$("go").onclick = async () => {
+  const bills = $("bills").value.split("\n").map(s => s.trim().split(","))
+    .filter(r => /^\d{4}-\d\d$/.test(r[0])).map(r => ({month:r[0], kwh:Number(r[1])}));
+  $("bars").innerHTML = "";
+  try {
+    const res = await fetch("/api/forecast", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({bills, month:$("month").value})});
+    if (!res.ok) throw new Error(await res.text());
+    const d = await res.json(), max = Math.max(...d.daily.map(x => x.kwh));
+    $("out").textContent = `Estimate for ${d.month}: ${d.total_kwh} kWh, about ${d.average_day_kwh} kWh a day. Average monthly error on sample test buildings: ${d.test.model_mape_pct}% (repeating last month: ${d.test.baseline_mape_pct}%).`;
+    d.daily.forEach(x => { const b = document.createElement("div"); b.style.height = 100 * x.kwh / max + "%"; b.title = `${x.date}: ${x.kwh} kWh`; $("bars").appendChild(b); });
+  } catch (err) { $("out").textContent = err.message; }
+};
+</script></body></html>

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -21,7 +22,7 @@ from starlette.routing import Mount, Route  # noqa: E402
 from starlette.staticfiles import StaticFiles  # noqa: E402
 
 from app.components.circuit_view import build_diagram_data  # noqa: E402
-from urbansynq import payback, scenarios  # noqa: E402
+from urbansynq import forecast, payback, scenarios  # noqa: E402
 from urbansynq.benchmark import _evaluate_source, _predict_with_scales, _r2_score  # noqa: E402
 from urbansynq.calibrate import calibrate, measured_consumption  # noqa: E402
 from urbansynq.data_sources.bdg2 import BDG2Source, list_buildings, load_metadata  # noqa: E402
@@ -310,6 +311,22 @@ def _number(qp, name: str, default: float, low: float, high: float) -> float:
         raise HTTPException(400, f"{name} must be between {low} and {high}")
     return value
 
+async def api_forecast(request: Request) -> JSONResponse:
+    try:
+        body = await request.json()
+        bills = {str(r["month"]): float(r["kwh"]) for r in body["bills"]}
+        month = str(body["month"])
+        ok = 0 < len(bills) <= 60 and all(0 < v < 1e9 for v in bills.values())
+        if not ok or not all(re.fullmatch(r"20\d\d-(0[1-9]|1[0-2])", m) for m in [month, *bills]):
+            raise ValueError
+    except (ValueError, KeyError, TypeError):
+        raise HTTPException(400, "Send months as YYYY-MM with kWh above zero") from None
+    return JSONResponse({**forecast.forecast(bills, month), "test": forecast.evaluate()})
+
+
+async def studio(request: Request) -> Response:
+    return FileResponse(STATIC_DIR / "studio.html")
+
 
 async def index(request: Request) -> Response:
     return FileResponse(STATIC_DIR / "index.html")
@@ -564,6 +581,8 @@ routes = [
     Route("/api/scenarios", api_scenarios),
     Route("/api/download/{split}.csv", download_split),
     Mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static"),
+    Route("/studio", studio),
+    Route("/api/forecast", api_forecast, methods=["POST"]),
 ]
 
 app = Starlette(debug=False, routes=routes)
